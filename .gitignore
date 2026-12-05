@@ -8,3 +8,6 @@ projects/*/game/
 projects/*/reports/
 examples/*/game/
 examples/*/reports/
+secretos.toml
+projects/*/state/
+examples/*/state/

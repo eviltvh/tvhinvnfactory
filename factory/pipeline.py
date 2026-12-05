@@ -158,6 +158,30 @@ class Pipeline(BaseModel):
             s.errors.append(f"RESPUESTA HUMANA: {text}")
         self._touch(s)
 
+    def request_changes(self, gate_id: str, note: str) -> list[str]:
+        """Pediste cambios en un punto de aprobación: se rehacen los pasos que produjeron lo que
+        revisaste, con tu nota en su ficha de tarea, y el punto vuelve a esperar tu aprobación."""
+        gate = self.get(gate_id)
+        if gate.kind != "gate":
+            raise ValueError(f"'{gate_id}' no es un punto de aprobación")
+        if gate_id.startswith("cap") and gate_id.endswith("_gate"):
+            prefix = gate_id[: -len("gate")]
+            redo = [s for s in self.steps if s.id.startswith(prefix) and s.kind != "gate"
+                    and not s.id.endswith("_cronista") and s.status != "skipped"]
+            # Solo el Coder recibe la nota; montaje y Tester simplemente se repiten.
+            targets = [s for s in redo if s.role == "Coder"]
+        else:
+            redo = targets = [self.get(d) for d in gate.depends_on if self.get(d).kind != "tool"] or \
+                             [self.get(d) for d in gate.depends_on]
+        for s in redo:
+            s.status, s.attempts = "pending", 0
+            self._touch(s)
+        for s in targets:
+            s.errors.append(f"CAMBIOS PEDIDOS POR EL AUTOR: {note}")
+        gate.status = "pending"
+        self._touch(gate)
+        return [s.id for s in redo]
+
     def split(self, s: Step, children: list[Step]) -> None:
         """Sustituye un paso por varios más pequeños; lo que dependía de él depende ahora del último."""
         s.status, s.split_into = "skipped", [c.id for c in children]

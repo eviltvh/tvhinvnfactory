@@ -103,7 +103,39 @@ Los modelos locales tienen ventanas de 8-32K tokens. Para que ningún agente se 
 
 `Pipeline.report()` da el resumen para el botón "¿cómo va?".
 
+## Cambiar de modelo (`modelos.toml`)
+
+`modelos.toml` (en la raíz, o uno propio en la carpeta de la novela) lista los modelos de texto (Ollama) y de imagen (ComfyUI), qué modelo usa cada rol y perfiles. Cambios rápidos sin editar nada:
+
+```bash
+python -m factory modelos examples/demo                    # qué usa cada rol
+python -m factory modelos examples/demo usar coder qwen3   # un rol
+python -m factory modelos examples/demo usar todos ligero  # todos los roles de texto
+python -m factory modelos examples/demo usar fondos illustrious
+python -m factory modelos examples/demo perfil rapido
+python -m factory modelos examples/demo reset              # vuelve a modelos.toml
+python -m factory modelos examples/demo verificar          # ¿están instalados en Ollama y ComfyUI?
+```
+
+Los cambios rápidos se guardan en `state/modelos_activos.json` y se aplican desde el siguiente paso. La ventana de contexto de cada modelo (`num_ctx`, `reserva_salida`) alimenta el gestor de contexto, así que cambiar a un modelo con menos contexto ajusta solo el tamaño de los prompts.
+
+## Bot de Telegram (`factory/telegram_bot.py`)
+
+1. Crea un bot con @BotFather y copia el token.
+2. Crea `secretos.toml` en la carpeta de la novela (está en `.gitignore`):
+   ```toml
+   [telegram]
+   token = "123456:ABC..."
+   chats = []
+   ```
+3. `python -m factory telegram examples/demo` y escríbele `/start`: te responde con tu chat id. Ponlo en `chats` y reinicia. Los chats que no están en la lista no pueden controlar nada.
+
+Te avisa solo cuando la fábrica te necesita (un punto de aprobación con botones Aprobar / Pedir cambios, o un agente bloqueado con su pregunta) y acepta: `/estado`, `/pendientes`, `/aprobar`, `/cambios`, `/responder`, `/galeria [filtro]`, `/informe`, `/pausa`, `/reanudar`, `/modelos`, `/usar <rol> <modelo>`, `/perfil`, `/reset_modelos`.
+
+El bot no escribe el estado de la fábrica: deja órdenes en `state/inbox.jsonl` y la fábrica las aplica al empezar cada paso (`factory/control.py`), así nunca se pisan. Tus notas se guardan en `state/feedback.jsonl` para que los directores aprendan tus gustos. Solo usa la biblioteca estándar de Python.
+
 ## Sin verificar todavía
 
 - Los testcases usan la sintaxis de pruebas automáticas de la documentación de Ren'Py 8.6 (`testsuite`, `testcase`, `advance until`, `click`). Hay que confirmarlo con tu SDK en la Fase 0.
+- El bot no se ha probado contra Telegram real (sí con un servidor local y tests); el workflow `workflows/sdxl_basico.json` aún no existe (Fase 3).
 - `lint --error-code` y la forma de llamar a Ren'Py en Windows (`lib/py3-windows-x86_64/python.exe renpy.py`) están sacados de la documentación, no probados.

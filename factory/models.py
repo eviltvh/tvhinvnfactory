@@ -1,0 +1,220 @@
+"""Configuración de modelos: qué modelo usa cada rol, y cómo cambiarlo fácil.
+
+Dos capas:
+
+1. `modelos.toml` (en la carpeta de la novela, o el de la raíz del repo como base):
+   los modelos disponibles, sus ajustes, los perfiles y qué modelo usa cada rol.
+   Lo editas a mano cuando quieras.
+2. `state/modelos_activos.json`: los cambios rápidos que haces con
+   `factory modelos ... usar` o con `/usar` en Telegram. Pisan al toml sin tocar
+   tus comentarios. `factory modelos ... reset` los borra.
+
+Ejemplo de cambio rápido:
+
+    python -m factory modelos examples/demo usar coder qwen3
+    python -m factory modelos examples/demo perfil ligero
+"""
+from __future__ import annotations
+
+import json
+import tomllib
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .context import ModelWindow
+
+REPO_DEFAULT = Path(__file__).resolve().parent.parent / "modelos.toml"
+
+# Rol del pipeline -> clave en modelos.toml
+LLM_ROLES = {
+    "Scout": "scout",
+    "Director General": "director_general",
+    "Director de Historia": "director_historia",
+    "Director de Imagen": "director_imagen",
+    "Coder": "coder",
+    "Tester": "tester",
+    "Cronista": "cronista",
+}
+IMAGE_ROLES = ("personajes", "expresiones", "fondos", "cgs")
+
+
+class LLMModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nombre: str                       # nombre en Ollama, p. ej. "gpt-oss:20b"
+    num_ctx: int = 16384
+    reserva_salida: int = 4096
+    temperatura: float = 0.7
+    nota: str = ""
+
+    def window(self) -> ModelWindow:
+        return ModelWindow(num_ctx=self.num_ctx, reserve_output=self.reserva_salida)
+
+
+class ImageModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    checkpoint: str                   # archivo en ComfyUI/models/checkpoints
+    workflow: str = ""                # workflow de ComfyUI en formato API
+    loras: list[str] = Field(default_factory=list)
+    pasos: int = 28
+    cfg: float = 5.5
+    ancho: int = 832
+    alto: int = 1216
+    nota: str = ""
+
+
+class ModelsConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ollama_host: str = "http://localhost:11434"
+    comfyui_host: str = "http://127.0.0.1:8188"
+    llm: dict[str, LLMModel] = Field(default_factory=dict)
+    imagen: dict[str, ImageModel] = Field(default_factory=dict)
+    roles: dict[str, str] = Field(default_factory=dict)         # rol LLM -> alias de llm
+    roles_imagen: dict[str, str] = Field(default_factory=dict)  # tipo de imagen -> alias de imagen
+    perfiles: dict[str, dict[str, str]] = Field(default_factory=dict)  # perfil -> {rol: alias}
+
+
+@dataclass
+class Models:
+    """La configuración efectiva (toml + cambios rápidos) y cómo cambiarla."""
+    cfg: ModelsConfig
+    overrides_path: Path
+    overrides: dict
+
+    # ------------------------------------------------ consultas
+    def llm_for(self, role: str) -> tuple[str, LLMModel]:
+        key = LLM_ROLES.get(role, role)
+        alias = self.overrides.get("roles", {}).get(key) or self.cfg.roles.get(key)
+        if not alias or alias not in self.cfg.llm:
+            raise KeyError(f"el rol '{key}' no tiene un modelo de texto válido (tiene '{alias}')")
+        return alias, self.cfg.llm[alias]
+
+    def image_for(self, kind: str) -> tuple[str, ImageModel]:
+        alias = self.overrides.get("roles_imagen", {}).get(kind) or self.cfg.roles_imagen.get(kind)
+        if not alias or alias not in self.cfg.imagen:
+            raise KeyError(f"'{kind}' no tiene un modelo de imagen válido (tiene '{alias}')")
+        return alias, self.cfg.imagen[alias]
+
+    def window_for(self, role: str) -> ModelWindow:
+        return self.llm_for(role)[1].window()
+
+    def table(self) -> str:
+        """Resumen legible para la terminal y para Telegram."""
+        lines = ["Texto (Ollama):"]
+        for key in LLM_ROLES.values():
+            try:
+                alias, m = self.llm_for(key)
+                mark = " *" if key in self.overrides.get("roles", {}) else ""
+                lines.append(f"  {key}: {alias} ({m.nombre}, ctx {m.num_ctx}){mark}")
+            except KeyError as e:
+                lines.append(f"  {key}: ¡sin configurar! ({e})")
+        lines.append("Imagen (ComfyUI):")
+        for kind in IMAGE_ROLES:
+            try:
+                alias, m = self.image_for(kind)
+                mark = " *" if kind in self.overrides.get("roles_imagen", {}) else ""
+                lines.append(f"  {kind}: {alias} ({m.checkpoint}){mark}")
+            except KeyError as e:
+                lines.append(f"  {kind}: ¡sin configurar! ({e})")
+        lines.append(f"Disponibles texto: {', '.join(self.cfg.llm)}")
+        lines.append(f"Disponibles imagen: {', '.join(self.cfg.imagen)}")
+        if self.cfg.perfiles:
+            lines.append(f"Perfiles: {', '.join(self.cfg.perfiles)}")
+        if self.overrides:
+            lines.append("* = cambio rápido (se quita con 'reset')")
+        return "\n".join(lines)
+
+    # ------------------------------------------------ cambios
+    def _save(self) -> None:
+        self.overrides_path.parent.mkdir(parents=True, exist_ok=True)
+        self.overrides_path.write_text(json.dumps(self.overrides, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def use(self, role: str, alias: str) -> str:
+        """Asigna un modelo a un rol (o a un tipo de imagen). 'todos' cambia todos los roles de texto."""
+        role = LLM_ROLES.get(role, role).lower()
+        if role in IMAGE_ROLES or role == "imagen":
+            if alias not in self.cfg.imagen:
+                raise ValueError(f"no hay modelo de imagen '{alias}'. Disponibles: {', '.join(self.cfg.imagen)}")
+            kinds = IMAGE_ROLES if role == "imagen" else (role,)
+            for k in kinds:
+                self.overrides.setdefault("roles_imagen", {})[k] = alias
+            self._save()
+            return f"{', '.join(kinds)} -> {alias}"
+        if alias not in self.cfg.llm:
+            raise ValueError(f"no hay modelo de texto '{alias}'. Disponibles: {', '.join(self.cfg.llm)}")
+        roles = list(LLM_ROLES.values()) if role == "todos" else [role]
+        for r in roles:
+            if r not in LLM_ROLES.values():
+                raise ValueError(f"rol desconocido '{r}'. Roles: {', '.join(LLM_ROLES.values())}, "
+                                 f"{', '.join(IMAGE_ROLES)}, todos, imagen")
+            self.overrides.setdefault("roles", {})[r] = alias
+        self._save()
+        return f"{', '.join(roles)} -> {alias}"
+
+    def use_profile(self, name: str) -> str:
+        prof = self.cfg.perfiles.get(name)
+        if prof is None:
+            raise ValueError(f"no hay perfil '{name}'. Perfiles: {', '.join(self.cfg.perfiles)}")
+        for role, alias in prof.items():
+            self.use(role, alias)
+        return f"perfil '{name}' aplicado"
+
+    def reset(self) -> None:
+        self.overrides = {}
+        if self.overrides_path.exists():
+            self.overrides_path.unlink()
+
+    # ------------------------------------------------ verificar contra Ollama y ComfyUI
+    def verify(self, timeout: float = 3.0) -> list[str]:
+        """Comprueba que los modelos en uso están instalados. Devuelve problemas."""
+        problems = []
+        used_llm = {self.llm_for(r)[1].nombre for r in LLM_ROLES.values() if self._safe(self.llm_for, r)}
+        try:
+            with urllib.request.urlopen(f"{self.cfg.ollama_host}/api/tags", timeout=timeout) as r:
+                installed = {m["name"] for m in json.load(r).get("models", [])}
+            for name in sorted(used_llm):
+                if name not in installed and f"{name}:latest" not in installed:
+                    problems.append(f"Ollama no tiene '{name}': ejecuta  ollama pull {name}")
+        except OSError as e:
+            problems.append(f"no se pudo hablar con Ollama en {self.cfg.ollama_host} ({e})")
+        used_ckpt = {self.image_for(k)[1].checkpoint for k in IMAGE_ROLES if self._safe(self.image_for, k)}
+        try:
+            url = f"{self.cfg.comfyui_host}/object_info/CheckpointLoaderSimple"
+            with urllib.request.urlopen(url, timeout=timeout) as r:
+                info = json.load(r)
+            ckpts = set(info["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0])
+            for c in sorted(used_ckpt):
+                if c not in ckpts:
+                    problems.append(f"ComfyUI no tiene el checkpoint '{c}' en models/checkpoints")
+        except (OSError, KeyError, ValueError) as e:
+            problems.append(f"no se pudo consultar ComfyUI en {self.cfg.comfyui_host} ({e})")
+        return problems
+
+    @staticmethod
+    def _safe(fn, arg) -> bool:
+        try:
+            fn(arg)
+            return True
+        except KeyError:
+            return False
+
+
+def load_models(project_root: Optional[Path] = None) -> Models:
+    path = None
+    if project_root and (Path(project_root) / "modelos.toml").exists():
+        path = Path(project_root) / "modelos.toml"
+    elif REPO_DEFAULT.exists():
+        path = REPO_DEFAULT
+    cfg = ModelsConfig.model_validate(tomllib.loads(path.read_text(encoding="utf-8"))) if path else ModelsConfig()
+    state = Path(project_root or ".") / "state" / "modelos_activos.json"
+    overrides = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
+    return Models(cfg, state, overrides)
+
+
+def builder_for(models: Models, role: str):
+    """ContextBuilder con la ventana del modelo que usa ese rol ahora mismo."""
+    from .context import ContextBuilder
+    return ContextBuilder(models.window_for(role))

@@ -1,0 +1,89 @@
+# Modelos de la fábrica. Edita este archivo para añadir modelos o cambiar ajustes.
+# Una novela puede tener su propio modelos.toml en su carpeta; si no, usa este.
+# Cambios rápidos sin editar:  python -m factory modelos <novela> usar coder qwen3
+#                     o en Telegram:  /usar coder qwen3
+
+ollama_host = "http://localhost:11434"
+comfyui_host = "http://127.0.0.1:8188"
+
+# ---------------------------------------------------------------- texto (Ollama)
+# alias = { nombre en Ollama, ventana de contexto, tokens reservados para la respuesta }
+
+[llm.gemma]
+nombre = "gemma4:12b-it-qat"
+num_ctx = 16384
+reserva_salida = 4096
+temperatura = 0.8
+nota = "Buena prosa y multilingüe. Directores y Cronista."
+
+[llm.gptoss]
+nombre = "gpt-oss:20b"
+num_ctx = 32768
+reserva_salida = 6144
+temperatura = 0.4
+nota = "Rápido y fiable con JSON. Coder y Tester."
+
+[llm.qwen3]
+nombre = "qwen3:14b"
+num_ctx = 16384
+reserva_salida = 4096
+temperatura = 0.6
+nota = "Alternativa. Muy estable en JSON."
+
+[llm.ligero]
+nombre = "qwen3:8b"
+num_ctx = 8192
+reserva_salida = 2048
+temperatura = 0.6
+nota = "Para pruebas rápidas o poca VRAM."
+
+# ---------------------------------------------------------------- imagen (ComfyUI)
+# checkpoint = nombre exacto del archivo en ComfyUI/models/checkpoints
+
+[imagen.illustrious]
+checkpoint = "illustriousXL_v01.safetensors"
+workflow = "workflows/sdxl_basico.json"
+pasos = 28
+cfg = 5.5
+ancho = 832
+alto = 1216
+
+[imagen.illustrious_fondos]
+checkpoint = "illustriousXL_v01.safetensors"
+workflow = "workflows/sdxl_basico.json"
+pasos = 30
+cfg = 5.0
+ancho = 1344
+alto = 768
+
+# ---------------------------------------------------------------- quién usa qué
+
+[roles]
+scout = "gemma"
+director_general = "gemma"
+director_historia = "gemma"
+director_imagen = "gptoss"
+coder = "gptoss"
+tester = "gptoss"
+cronista = "gemma"
+
+[roles_imagen]
+personajes = "illustrious"
+expresiones = "illustrious"
+fondos = "illustrious_fondos"
+cgs = "illustrious_fondos"
+
+# ---------------------------------------------------------------- perfiles
+# Se aplican de golpe:  /perfil rapido
+
+[perfiles.calidad]
+scout = "gemma"
+director_general = "gemma"
+director_historia = "gemma"
+coder = "gptoss"
+
+[perfiles.rapido]
+todos = "qwen3"
+
+[perfiles.prueba]
+todos = "ligero"
