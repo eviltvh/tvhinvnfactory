@@ -1,0 +1,7 @@
+# Funciones propias que el Coder puede usar con {"call": "nombre", "args": {...}}.
+minijuego_cerradura:
+  kind: label
+  description: Minijuego de abrir la cerradura girando anillos. Devuelve True si el jugador gana.
+  returns: bool
+  params:
+    dificultad: {type: int, required: true}
