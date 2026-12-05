@@ -1,0 +1,5 @@
+# Rutas en tu PC. También se pueden dar con las variables RENPY_SDK y RENPY_TEMPLATE.
+[renpy]
+# sdk = "C:/renpy-8.5.0-sdk"
+# Un proyecto vacío creado con el launcher de Ren'Py (aporta gui/, screens.rpy, options.rpy):
+# template = "C:/renpy-projects/plantilla"

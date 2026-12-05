@@ -1,0 +1,32 @@
+{
+  "chapter": 2,
+  "title": "La puerta",
+  "scenes": [
+    {"label": "ch2_sotano", "beats": [
+      {"scene": "puerta_secreta", "transition": "fade"},
+      {"say": "narrator", "text": "Bajo las escaleras, una puerta de hierro cubierta de símbolos."},
+      {"call": "minijuego_cerradura", "args": {"dificultad": 2}, "si_falla": "ch2_fallo"},
+      {"set": {"tiene_llave": true}},
+      {"if": "afinidad_mira >= 1",
+       "then": [{"jump": "ch2_juntas"}],
+       "else": [{"jump": "ch2_sola"}]}
+    ]},
+    {"label": "ch2_juntas", "beats": [
+      {"cg": "puerta_abierta", "transition": "dissolve"},
+      {"say": "mira", "text": "Lo abrimos juntas. Como antes."},
+      {"end": true}
+    ]},
+    {"label": "ch2_sola", "beats": [
+      {"show": "lia", "expr": "neutral"},
+      {"say": "lia", "text": "La puerta se abre. Nadie me espera al otro lado."},
+      {"end": true}
+    ]},
+    {"label": "ch2_fallo", "beats": [
+      {"say": "narrator", "text": "La cerradura no cede. Quizás otro día."},
+      {"menu": [
+        {"text": "Intentarlo otra vez", "jump": "ch2_sotano"},
+        {"text": "Rendirse", "jump": "ch2_sola"}
+      ]}
+    ]}
+  ]
+}

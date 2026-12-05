@@ -1,0 +1,18 @@
+{
+  "characters": [
+    {"id": "lia", "name": "Lía", "color": "#9ec5ff",
+     "base_tags": "1girl, long black hair, brown eyes, yellow raincoat",
+     "outfits": ["impermeable"], "expressions": ["neutral", "feliz", "sorprendida"]},
+    {"id": "mira", "name": "Mira", "color": "#ff9e9e",
+     "base_tags": "1girl, short silver hair, green eyes, red scarf",
+     "outfits": ["casual"], "expressions": ["neutral", "feliz", "triste", "enfadada"]}
+  ],
+  "locations": [
+    {"id": "muelle_niebla", "prompt": "small fishing pier, heavy fog, morning, no people"},
+    {"id": "faro_interior", "prompt": "inside old lighthouse, spiral stairs, dust, warm lamp light, no people"},
+    {"id": "puerta_secreta", "prompt": "old iron door with strange symbols, lighthouse basement, no people"}
+  ],
+  "cgs": [
+    {"id": "puerta_abierta", "chars": ["lia", "mira"], "prompt": "two girls opening a glowing iron door"}
+  ]
+}

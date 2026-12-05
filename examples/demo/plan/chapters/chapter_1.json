@@ -1,0 +1,30 @@
+{
+  "chapter": 1,
+  "title": "Niebla",
+  "scenes": [
+    {"label": "ch1_muelle", "beats": [
+      {"scene": "muelle_niebla", "transition": "fade"},
+      {"say": "narrator", "text": "La niebla llegó antes que el barco."},
+      {"show": "lia", "at": "left"},
+      {"say": "lia", "text": "Treinta años y el pueblo sigue igual."},
+      {"show": "mira", "expr": "enfadada", "at": "right", "transition": "dissolve"},
+      {"say": "mira", "text": "Llegas tarde. El faro no espera a nadie."},
+      {"menu": [
+        {"text": "Disculparse", "add": {"afinidad_mira": 1}},
+        {"text": "Ignorarla", "jump": "ch1_frio"}
+      ]},
+      {"say": "mira", "expr": "feliz", "text": "Bueno... al menos has venido."},
+      {"jump": "ch1_faro"}
+    ]},
+    {"label": "ch1_frio", "beats": [
+      {"say": "mira", "expr": "triste", "text": "Haz lo que quieras. Yo voy al faro."},
+      {"hide": "mira", "transition": "dissolve"}
+    ]},
+    {"label": "ch1_faro", "beats": [
+      {"scene": "faro_interior", "transition": "fade"},
+      {"show": "lia", "expr": "sorprendida", "at": "center"},
+      {"say": "lia", "text": "Hay algo escrito en la pared: [no tocar]."},
+      {"rpy": "$ renpy.notify(\"Has encontrado una pista\")"}
+    ]}
+  ]
+}

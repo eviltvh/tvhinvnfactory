@@ -1,0 +1,8 @@
+{
+  "title": "La llave del faro",
+  "language": "es",
+  "premise": "Lía vuelve a su pueblo costero y descubre que el viejo faro guarda una puerta que nadie ha abierto en treinta años.",
+  "world": "Pueblo pesquero pequeño, niebla constante, leyendas sobre el faro.",
+  "variables": {"afinidad_mira": 0, "tiene_llave": false},
+  "endings": ["final_juntas", "final_sola"]
+}
