@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+# Salidas generadas de cada novela
+projects/*/game/
+projects/*/reports/
+examples/*/game/
+examples/*/reports/
