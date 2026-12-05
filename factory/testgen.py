@@ -33,9 +33,10 @@ class Path_:
     env: dict
     choices: list[str] = field(default_factory=list)
     visits: dict[str, int] = field(default_factory=dict)
+    last: str = ""
 
     def fork(self) -> "Path_":
-        return Path_(dict(self.env), list(self.choices), dict(self.visits))
+        return Path_(dict(self.env), list(self.choices), dict(self.visits), self.last)
 
 
 def _eval(expr: str, env: dict) -> bool:
@@ -104,6 +105,7 @@ class Simulator:
         if label not in self.scene:
             yield path, label  # label de custom/rpy: la simulación para aquí
             return
+        path.last = label
         path.visits[label] = path.visits.get(label, 0) + 1
         if path.visits[label] > MAX_LABEL_VISITS:
             self.problems.append(f"posible bucle infinito pasando por '{label}'")
@@ -140,6 +142,17 @@ def plan_tests(project: Project) -> tuple[list[ChapterPlan], list[str]]:
             for path, end in sim.run(start, Path_(dict(env)), {nxt}):
                 if end == nxt and path.env not in entries[nxt] and len(entries[nxt]) < MAX_ENTRIES_PER_CHAPTER:
                     entries[nxt].append(dict(path.env))
+
+    # Finales alcanzables desde una partida completa.
+    reached_endings = set()
+    last_start = chapter_starts[-1]
+    for env in entries[last_start]:
+        for path, end in sim.run(last_start, Path_(dict(env)), set()):
+            if end == END_LABEL:
+                reached_endings.add(path.last)
+    for ending in project.bible.endings:
+        if ending not in reached_endings:
+            sim.problems.append(f"el final '{ending}' no se alcanza en las rutas simuladas")
 
     # 2) Rutas dentro de cada capítulo para cada entrada.
     plans = []

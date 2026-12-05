@@ -81,6 +81,28 @@ Si una escena no termina en `jump`/`end`, sigue a la siguiente escena (o al sigu
 3. Durante los testcases `factory_testing` vale `True`: haz que tus minijuegos devuelvan `True` al instante en ese caso (mira `examples/demo/custom/rpy/minijuego_cerradura.rpy`).
 4. Si editas un `.rpy` generado, rodea tu cambio con `# factory: keep <nombre>` y `# factory: end <nombre>` dentro del label; se conserva al regenerar. Si la primera línea del archivo es `# factory: keep-file`, la fábrica no vuelve a tocar ese archivo.
 
+## Gestión automática de contexto (`factory/context.py`)
+
+Los modelos locales tienen ventanas de 8-32K tokens. Para que ningún agente se sature ni pierda el hilo:
+
+- **Una escena por llamada.** El Coder nunca escribe un capítulo entero; `factory/assemble.py` monta las escenas.
+- **Memoria de la historia** (`state/memory.json`): hechos canónicos con importancia (los de importancia 3 nunca se olvidan), hilos abiertos, estado de cada personaje y resumen por capítulo con sus últimas líneas. Tras cada capítulo aprobado, el Cronista devuelve un `MemoryUpdate` que se valida y se fusiona.
+- **Resúmenes por niveles:** el capítulo anterior entra con resumen completo y últimas líneas; los anteriores, con una frase; todo lo demás, en el resumen global.
+- **Constructor con presupuesto:** cada sección del prompt tiene prioridad y versión corta. Con la ventana del modelo (`num_ctx` menos lo reservado para la respuesta y un 10% de margen), primero acorta, luego quita, y al final recupera lo que quepa. La tarea y el formato nunca se quitan; si ni eso cabe, lanza `ContextOverflow` y el pipeline parte la tarea.
+- **Calibración:** la estimación de tokens se ajusta con los conteos reales que devuelve Ollama.
+- **Ficha de tarea:** cada llamada dice objetivo, de dónde viene, para qué se usará, criterios de aceptación y los errores del intento anterior. Si falta información, el agente devuelve `{"bloqueado": ..., "necesito": [...]}` en vez de inventar.
+
+## Pipeline con estado (`factory/pipeline.py`)
+
+`state/pipeline.json` guarda cada paso (rol, dependencias, uso de GPU, intentos, errores) y se escribe de forma atómica. La fábrica siempre sabe el siguiente paso, elige primero los que usan el modelo ya cargado para cambiar de modelo lo menos posible, y cuando algo falla sigue esta política:
+
+1. Reintentar con los errores exactos (2 veces).
+2. Partir la tarea si se puede.
+3. Si el agente está bloqueado, preguntar al director de su área.
+4. Escalar a ti (Telegram/panel) con la pregunta concreta, sin parar lo que no depende de ese paso.
+
+`Pipeline.report()` da el resumen para el botón "¿cómo va?".
+
 ## Sin verificar todavía
 
 - Los testcases usan la sintaxis de pruebas automáticas de la documentación de Ren'Py 8.6 (`testsuite`, `testcase`, `advance until`, `click`). Hay que confirmarlo con tu SDK en la Fase 0.

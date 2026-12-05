@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from .checks import Issue, check_project
+from .checks import Issue, check_project, missing_art
 from .compiler import compile_project
 from .project import Project
 from .testgen import gen_tests, suite_name
@@ -69,6 +69,13 @@ def run_tester(project: Project, chapter: Optional[int] = None, timeout: int = 6
     rep.issues = [asdict(i) for i in issues]
     errors = [i for i in issues if i.level == "error"]
     rep.steps.append(Step("referencias", not errors, f"{len(errors)} errores, {len(issues) - len(errors)} avisos"))
+    requests = missing_art(project)
+    if requests:
+        project.reports_dir.mkdir(parents=True, exist_ok=True)
+        (project.reports_dir / "art_requests.json").write_text(
+            json.dumps(requests, ensure_ascii=False, indent=2), encoding="utf-8")
+        rep.steps.append(Step("arte que falta", False,
+                              f"{len(requests)} imágenes pedidas por los Coders: reports/art_requests.json"))
 
     if not errors:
         res = compile_project(project)

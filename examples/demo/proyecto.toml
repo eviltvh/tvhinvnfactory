@@ -3,3 +3,7 @@
 # sdk = "C:/renpy-8.5.0-sdk"
 # Un proyecto vacío creado con el launcher de Ren'Py (aporta gui/, screens.rpy, options.rpy):
 # template = "C:/renpy-projects/plantilla"
+
+[limites]
+# Imágenes máximas por novela (personajes x trajes x expresiones + fondos + CGs).
+max_imagenes = 200
