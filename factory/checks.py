@@ -23,6 +23,9 @@ KNOWN_POSITIONS = {"left", "right", "center", "truecenter", "topleft", "topright
                    "offscreenleft", "offscreenright", "default"}
 ALLOWED_NAMES = {"True", "False", "None", "factory_testing", "len", "min", "max", "abs"}
 RESERVED_LABELS = {"start", END_LABEL, "main_menu", "splashscreen", "after_load", "quit"}
+MAX_SAY_CHARS = 300        # más largo no cabe bien en la caja de texto
+MAX_CHOICE_CHARS = 70
+DEFAULT_MAX_IMAGES = 200   # presupuesto de imágenes por novela (se cambia en proyecto.toml [limites])
 
 
 @dataclass
@@ -83,9 +86,35 @@ def check_project(project: Project) -> list[Issue]:
     variables = set(project.bible.variables)
     clabels = custom_labels(project)
 
+    for ending in project.bible.endings:
+        if not any(sc.label == ending for ch in project.chapters for sc in ch.scenes):
+            err("bible.endings", f"el final '{ending}' no es el label de ninguna escena")
+
     if not project.chapters:
         err("plan/chapters", "no hay capítulos")
         return issues
+
+    nums = [ch.chapter for ch in project.chapters]
+    if len(set(nums)) != len(nums):
+        err("plan/chapters", f"números de capítulo repetidos: {nums}")
+    elif nums != list(range(1, len(nums) + 1)):
+        warn("plan/chapters", f"los capítulos no van de 1 a {len(nums)} seguidos: {nums}")
+
+    # Presupuesto de arte: que la noche de generación termine.
+    from .compiler import expected_images
+    n_images = len(expected_images(art))
+    max_images = int(project.config.get("limites", {}).get("max_imagenes", DEFAULT_MAX_IMAGES))
+    if n_images > max_images:
+        err("art_spec", f"pide {n_images} imágenes y el presupuesto es {max_images}: "
+                        "reduce trajes/expresiones o sube [limites] max_imagenes")
+
+    # Manifest de los Artistas
+    expected_names = {name for name, _, _ in expected_images(art)}
+    for a in project.manifest.assets:
+        if a.image not in expected_names:
+            warn("assets/manifest.json", f"'{a.image}' no está en art_spec (sobra o el id cambió)")
+        elif a.status == "done" and not (project.game_dir / a.file).exists():
+            warn("assets/manifest.json", f"'{a.image}' marcada como hecha pero falta {a.file}")
 
     # Labels únicos
     labels: dict[str, str] = {}
@@ -99,6 +128,8 @@ def check_project(project: Project) -> list[Issue]:
             if sc.label in clabels:
                 err(w, f"label '{sc.label}' choca con uno de custom/rpy")
             labels[sc.label] = w
+            if not sc.label.startswith(f"ch{ch.chapter}_"):
+                warn(w, f"el label '{sc.label}' debería empezar por 'ch{ch.chapter}_' para evitar choques")
     valid_targets = set(labels) | clabels | {END_LABEL}
 
     for cg in art.cgs:
@@ -123,6 +154,8 @@ def check_project(project: Project) -> list[Issue]:
                 elif k in ("show", "hide", "say"):
                     cid = getattr(b, k)
                     if k == "say" and cid in ("", "narrator"):
+                        if len(b.text) > MAX_SAY_CHARS:
+                            warn(w, f"línea de {len(b.text)} caracteres: pártela en varias (máx. {MAX_SAY_CHARS})")
                         if b.expr or b.outfit:
                             warn(w, "el narrador no tiene expresión ni traje")
                         continue
@@ -134,6 +167,8 @@ def check_project(project: Project) -> list[Issue]:
                         err(w, f"'{cid}' no tiene el traje '{b.outfit}' (tiene {c.outfits})")
                     if b.expr and b.expr not in c.expressions:
                         err(w, f"'{cid}' no tiene la expresión '{b.expr}' (tiene {c.expressions})")
+                    if k == "say" and len(b.text) > MAX_SAY_CHARS:
+                        warn(w, f"línea de {len(b.text)} caracteres: pártela en varias (máx. {MAX_SAY_CHARS})")
                     if b.at and b.at not in KNOWN_POSITIONS:
                         warn(w, f"posición '{b.at}' no es estándar (debe definirse en custom/rpy)")
                 elif k in ("set", "add"):
@@ -147,6 +182,11 @@ def check_project(project: Project) -> list[Issue]:
                     texts = [c.text for c in b.menu]
                     if len(set(texts)) != len(texts):
                         err(w, "dos opciones del menú tienen el mismo texto")
+                    if len(b.menu) == 1:
+                        warn(w, "menú con una sola opción: no es una decisión real")
+                    for t in texts:
+                        if len(t) > MAX_CHOICE_CHARS:
+                            warn(w, f"opción demasiado larga ({len(t)} caracteres): '{t[:30]}...'")
                     for c in b.menu:
                         check_vars(set(c.set) | set(c.add), w)
                         if c.condition:
@@ -198,3 +238,31 @@ def check_project(project: Project) -> list[Issue]:
 
 def chapter_of(project: Project, label: str) -> Chapter | None:
     return next((ch for ch in project.chapters if any(s.label == label for s in ch.scenes)), None)
+
+
+def missing_art(project: Project) -> list[dict]:
+    """Imágenes que los Coders usan y el Director de Imagen no pidió.
+
+    En vez de solo fallar, el Tester las apunta en reports/art_requests.json y el paso
+    'arte_pendiente' las genera (con la aprobación del Director de Imagen).
+    """
+    chars = {c.id: c for c in project.art.characters}
+    locations = {loc.id for loc in project.art.locations}
+    cgs = {c.id for c in project.art.cgs}
+    req: dict[str, dict] = {}
+    for ch in project.chapters:
+        for sc in ch.scenes:
+            for b, w in _walk(sc.beats, f"cap {ch.chapter} / {sc.label}"):
+                if b.kind == "scene" and b.scene not in locations:
+                    req.setdefault(f"bg {b.scene}", {"tipo": "lugar", "id": b.scene, "usado_en": []})["usado_en"].append(w)
+                elif b.kind == "cg" and b.cg not in cgs:
+                    req.setdefault(f"cg {b.cg}", {"tipo": "cg", "id": b.cg, "usado_en": []})["usado_en"].append(w)
+                elif b.kind in ("show", "say") and getattr(b, b.kind) in chars:
+                    c = chars[getattr(b, b.kind)]
+                    if b.expr and b.expr not in c.expressions:
+                        req.setdefault(f"{c.id} expr {b.expr}", {"tipo": "expresion", "personaje": c.id,
+                                                                 "id": b.expr, "usado_en": []})["usado_en"].append(w)
+                    if b.outfit and b.outfit not in c.outfits:
+                        req.setdefault(f"{c.id} outfit {b.outfit}", {"tipo": "traje", "personaje": c.id,
+                                                                     "id": b.outfit, "usado_en": []})["usado_en"].append(w)
+    return list(req.values())
