@@ -94,6 +94,7 @@ if [[ ! -d "$REPO_DIR/.venv" ]]; then
 fi
 # pynvl: el Python del entorno sin activar el venv
 mkdir -p "$HOME/.local/bin"
+chmod +x "$REPO_DIR/scripts/pynvl"   # por si se copió sin permiso de ejecución
 if [[ ! -e "$HOME/.local/bin/pynvl" ]]; then
   ln -s "$REPO_DIR/scripts/pynvl" "$HOME/.local/bin/pynvl"
   ok "Comando pynvl instalado en ~/.local/bin"
