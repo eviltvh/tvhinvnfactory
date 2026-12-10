@@ -109,7 +109,8 @@ def check_project(project: Project) -> list[Issue]:
                         "reduce trajes/expresiones o sube [limites] max_imagenes")
 
     # Manifest de los Artistas
-    expected_names = {name for name, _, _ in expected_images(art)}
+    from .compiler import pies_images
+    expected_names = {name for name, _, _ in expected_images(art)} | {name for name, _ in pies_images(art)}
     for a in project.manifest.assets:
         if a.image not in expected_names:
             warn("assets/manifest.json", f"'{a.image}' no está en art_spec (sobra o el id cambió)")

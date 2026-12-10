@@ -50,6 +50,7 @@ class Step(BaseModel):
     split_into: list[str] = Field(default_factory=list)
     question: Optional[str] = None        # pregunta pendiente para ti o para un director
     asked_director: bool = False
+    respuesta: str = ""                   # lo que escribiste al aprobar (p. ej. "2, más misterio")
     updated_at: str = ""
 
 
@@ -152,6 +153,7 @@ class Pipeline(BaseModel):
         """Tu respuesta (desde Telegram o el panel) desbloquea el paso."""
         s = self.get(sid)
         if s.kind == "gate":
+            s.respuesta = text
             self.complete(s)
         else:
             s.status, s.attempts = "pending", 0
