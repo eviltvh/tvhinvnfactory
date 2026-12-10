@@ -14,28 +14,28 @@ comfyui_host = "http://127.0.0.1:8188"
 # alias = { nombre en Ollama, ventana de contexto, tokens reservados para la respuesta }
 
 [llm.gemma]
-nombre = "gemma4:12b-it-qat"
+nombre = "huihui_ai/gemma-4-abliterated:12b-qat"
 num_ctx = 16384
 reserva_salida = 4096
 temperatura = 0.8
 nota = "Buena prosa y multilingüe. Directores y Cronista."
 
 [llm.gptoss]
-nombre = "gpt-oss:20b"
+nombre = "huihui_ai/gpt-oss-abliterated:20b"
 num_ctx = 32768
 reserva_salida = 6144
 temperatura = 0.4
 nota = "Rápido y fiable con JSON. Coder y Tester."
 
 [llm.qwen3]
-nombre = "qwen3:14b"
+nombre = "huihui_ai/qwen3-abliterated:14b-v2-q4_K_M"
 num_ctx = 16384
 reserva_salida = 4096
 temperatura = 0.6
 nota = "Alternativa. Muy estable en JSON."
 
 [llm.ligero]
-nombre = "qwen3:8b"
+nombre = "huihui_ai/qwen3-abliterated:8b"
 num_ctx = 8192
 reserva_salida = 2048
 temperatura = 0.6
