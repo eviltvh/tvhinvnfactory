@@ -72,6 +72,10 @@ class ModelsConfig(BaseModel):
     ollama_auto: bool = True              # arrancar `ollama serve` solo cuando haga falta
     ollama_parar_al_salir: bool = True    # apagarlo al terminar si lo arrancó la fábrica
     comfyui_host: str = "http://127.0.0.1:8188"
+    comfyui_dir: str = "~/ai/ComfyUI"
+    comfyui_comando: str = ""             # opcional: comando propio para arrancarlo
+    comfyui_auto: bool = True             # arrancar ComfyUI solo cuando haga falta
+    comfyui_parar_al_salir: bool = True
     llm: dict[str, LLMModel] = Field(default_factory=dict)
     imagen: dict[str, ImageModel] = Field(default_factory=dict)
     roles: dict[str, str] = Field(default_factory=dict)         # rol LLM -> alias de llm
@@ -189,6 +193,11 @@ class Models:
             problems.append(f"no se pudo hablar con Ollama en {self.cfg.ollama_host} ({e})")
         used_ckpt = {self.image_for(k)[1].checkpoint for k in IMAGE_ROLES if self._safe(self.image_for, k)}
         try:
+            from .comfyui_runtime import ComfyUIUnavailable, ensure_comfyui
+            try:
+                ensure_comfyui(self.cfg)
+            except ComfyUIUnavailable as e:
+                raise OSError(str(e))
             url = f"{self.cfg.comfyui_host}/object_info/CheckpointLoaderSimple"
             with urllib.request.urlopen(url, timeout=timeout) as r:
                 info = json.load(r)

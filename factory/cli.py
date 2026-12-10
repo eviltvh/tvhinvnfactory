@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "doctor":
         from .doctor import run_doctor
+        print("Comprobando... (si Ollama o ComfyUI no están abiertos los arranco un momento; puede tardar un minuto)")
         checks = run_doctor(Path(args.project) if args.project else None)
         for c in checks:
             print(f"[{ {True: 'OK ', False: 'MAL', None: 'ojo'}[c.ok] }] {c.name}: {c.detail}")

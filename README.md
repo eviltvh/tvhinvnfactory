@@ -38,9 +38,11 @@ pynvl -m factory doctor examples/demo
 
 Usa `$PYNVL_VENV` si lo defines; si no, el primer `.venv` desde la carpeta actual hacia arriba; si no, el `.venv` del repo.
 
-## Ollama bajo demanda
+## Ollama y ComfyUI bajo demanda
 
 No hace falta `ollama serve` ni el servicio de systemd. Cuando la fábrica necesita un modelo de texto (`factory/llm.py`, `factory modelos ... verificar`, `factory doctor`), comprueba si Ollama responde y, si no, lo arranca en segundo plano (`factory/ollama_runtime.py`, log en `~/.cache/tvhinvnfactory/ollama.log`). Si lo arrancó ella, lo apaga al terminar; si ya estaba corriendo, no lo toca. Se controla con `ollama_auto` y `ollama_parar_al_salir` en `modelos.toml`.
+
+ComfyUI funciona igual (`factory/comfyui_runtime.py`): se arranca desde `comfyui_dir` (o con `comfyui_comando` si defines uno), espera hasta 3 minutos a que cargue y se apaga al terminar si lo arrancó la fábrica. `free_vram()` le pide que suelte los modelos de la VRAM sin apagarlo. Opciones: `comfyui_dir`, `comfyui_comando`, `comfyui_auto`, `comfyui_parar_al_salir`. Los dos usan `factory/servicio.py`; los logs van a `~/.cache/tvhinvnfactory/`.
 
 ## Uso
 

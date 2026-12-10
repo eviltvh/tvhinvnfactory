@@ -9,6 +9,11 @@ ollama_host = "http://localhost:11434"
 ollama_auto = true
 ollama_parar_al_salir = true
 comfyui_host = "http://127.0.0.1:8188"
+# ComfyUI también se arranca solo cuando hace falta y se apaga al terminar.
+comfyui_dir = "~/ai/ComfyUI"
+comfyui_comando = ""          # opcional, p. ej. "~/ai/comfyui.sh"
+comfyui_auto = true
+comfyui_parar_al_salir = true
 
 # ---------------------------------------------------------------- texto (Ollama)
 # alias = { nombre en Ollama, ventana de contexto, tokens reservados para la respuesta }
