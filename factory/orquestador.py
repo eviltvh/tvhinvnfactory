@@ -51,11 +51,15 @@ def nueva(root: Path, idea: str = "", capitulos: int = 2, showcase: bool = True,
     (root / "custom" / "rpy").mkdir(parents=True, exist_ok=True)
     sdk = repo_env().get("RENPY_SDK", "")
     tpl = ""
-    if sdk and (Path(sdk).expanduser() / "gui" / "game" / "screens.rpy").exists():
-        tpl = str(Path(sdk).expanduser() / "gui")
+    plantilla = Path(repo_env().get("RENPY_TEMPLATE", "~/ai/renpy-projects/plantilla")).expanduser()
+    sdk_gui = Path(sdk).expanduser() / "gui" if sdk else None
+    if (plantilla / "game" / "screens.rpy").exists():
+        tpl = str(plantilla)
+    elif sdk_gui and (sdk_gui / "game" / "gui" / "textbox.png").exists():
+        tpl = str(sdk_gui)
     elif sdk:
-        avisos.append(f"No encontré la plantilla {sdk}/gui: el juego saldrá sin menú bonito. Pon [renpy] template "
-                      "en proyecto.toml con un proyecto vacío creado desde el launcher.")
+        avisos.append("No hay plantilla de interfaz: crea un proyecto vacío con el launcher de Ren'Py en "
+                      f"{plantilla} (o pon su ruta en [renpy] template de proyecto.toml) para tener menú y Opciones.")
     else:
         avisos.append("No hay RENPY_SDK en .env: el Tester no podrá pasar lint ni testcases.")
     max_img = SHOWCASE_MAX_IMAGENES if showcase else 120

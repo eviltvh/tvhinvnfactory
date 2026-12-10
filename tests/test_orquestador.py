@@ -102,7 +102,7 @@ def test_de_punta_a_punta(tmp_path, monkeypatch):
     assert p.finished()
     assert (root / "game" / "factory_gen" / "chapter_2.rpy").exists()
     images = (root / "game" / "factory_gen" / "images.rpy").read_text()
-    assert 'image mira casual feliz = "images/chars/mira/mira_casual_feliz.png"' in images
+    assert 'image mira casual feliz = Fixed("images/chars/mira/mira_casual_feliz.png", Transform("pies_mira"' in images
     assert 'image bg muelle = "images/bg/bg_muelle.png"' in images
     sprite = Image.open(root / "game" / "images/chars/lia/lia_casual_neutral.png")
     assert sprite.mode == "RGBA" and sprite.getpixel((0, 0))[3] == 0 and sprite.height == int(1080 * 0.92)

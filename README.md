@@ -119,6 +119,12 @@ Si una escena no termina en `jump`/`end`, sigue a la siguiente escena (o al sigu
 3. Durante los testcases `factory_testing` vale `True`: haz que tus minijuegos devuelvan `True` al instante en ese caso (mira `examples/demo/custom/rpy/minijuego_cerradura.rpy`).
 4. Si editas un `.rpy` generado, rodea tu cambio con `# factory: keep <nombre>` y `# factory: end <nombre>` dentro del label; se conserva al regenerar. Si la primera línea del archivo es `# factory: keep-file`, la fábrica no vuelve a tocar ese archivo.
 
+## Estilo de pies por personaje
+
+Cada personaje de `plan/art_spec.json` tiene `"pies": "humanoide"` o `"animal"` (y opcional `"especie"`, p. ej. `"cat"`). El Director de Imagen recibe la ayuda de tags correspondiente (`anthro feet, five toes, human-like feet` / `paw pads, animal paws, <especie> paws`).
+
+En el juego hay una sola preferencia global (`persistent.factory_pies`) en Opciones → Pies: *Según personaje* (usa art_spec.json), *Humanoides* o *Animales*. Cada sprite lleva encima `image pies_<id>`, que elige entre `pies_<id> animal` y `pies_<id> humanoide`. Mientras no haya arte, son dibujos de relleno (pata con almohadillas / pie de cinco dedos). El selector se añade solo a `screen preferences` de `game/screens.rpy` (hace falta la plantilla de Ren'Py: un proyecto vacío creado con el launcher en `~/ai/renpy-projects/plantilla`, o `[renpy] template` en proyecto.toml).
+
 ## Gestión automática de contexto (`factory/context.py`)
 
 Los modelos locales tienen ventanas de 8-32K tokens. Para que ningún agente se sature ni pierda el hilo:

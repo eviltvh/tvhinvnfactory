@@ -17,7 +17,7 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -54,6 +54,16 @@ class PersonajeBiblia(S):
     nombre: str
     rol: str
     descripcion: str
+    pies: Literal["humanoide", "animal"] = "humanoide"
+    especie: str = ""          # para pies "animal": cat, wolf, fox... (en inglés, para los tags)
+
+
+def pies_ayuda(pies: str, especie: str = "") -> str:
+    """Línea de ayuda de tags de pies para el Director de Imagen."""
+    if pies == "animal":
+        return (f"pies animales -> tags sugeridos: paw pads, animal paws, {especie or '<especie>'} paws"
+                + ("" if especie else " (pon la especie en inglés: cat, wolf, fox...)"))
+    return "pies humanoides -> tags sugeridos: anthro feet, five toes, human-like feet"
 
 
 class VariableBiblia(S):
@@ -366,6 +376,7 @@ class Agentes:
         schema = BibliaOut.model_json_schema()
         card = self._card("Director General", "Escribe la biblia de la novela a partir de la idea elegida.", schema, [
             "2 o 3 personajes con id en minúsculas sin acentos (p. ej. 'lia', 'capitan_rojo') y nombre visible",
+            "cada personaje con 'pies': 'humanoide' o 'animal' (y si es animal, 'especie' en inglés)",
             "1 a 3 variables de juego enteras (afinidad, pistas, confianza...) con valor inicial y para qué sirven",
             "2 o 3 finales posibles descritos en una frase, que dependan de esas variables",
             "mundo descrito en 3-5 frases concretas", "todo en español"],
@@ -451,6 +462,7 @@ class Agentes:
             f"un personaje por cada id de la biblia, con esos mismos ids: {ids}",
             "base_tags en inglés estilo Danbooru que fijan el aspecto (p. ej. '1girl, long black hair, brown eyes, "
             "freckles'); traje con id corto (p. ej. 'casual') y traje_tags en inglés",
+            "incluye en base_tags los tags de pies sugeridos para cada personaje (línea 'pies' del contexto)",
             "3 a 4 expresiones por personaje; la primera es 'neutral'; ids en español sin acentos (feliz, triste, "
             "enfadada, sorprendida...) y tags en inglés (smile, crying, angry, surprised, blush...)",
             "color en hex para el nombre (#rrggbb)",
@@ -462,8 +474,9 @@ class Agentes:
             "podrán usar estos ids", errors=errors)
         plan = "\n".join(f"{s.label}: {s.summary}" for c in outline.chapters for s in c.scenes)
         secs = [Section("Tarea", card.render(), 0), Section("Formato de salida (JSON Schema)", json.dumps(schema), 0),
-                Section("Personajes de la biblia", "\n".join(f"- {p.id} ({p.nombre}): {p.descripcion}"
-                                                             for p in extra.personajes), 0),
+                Section("Personajes de la biblia", "\n".join(
+                    f"- {p.id} ({p.nombre}): {p.descripcion}\n  {pies_ayuda(p.pies, p.especie)}"
+                    for p in extra.personajes), 0),
                 Section("Escenas", plan, 1, short=plan[:3000]),
                 Section("Mundo", extra.world, 2), Section("Gustos del autor", self._gustos(), 3)]
         data = self.ask("art_spec", "Director de Imagen", card, secs, schema)
@@ -492,9 +505,11 @@ class Agentes:
         if errs:
             raise AgentError(errs)
         names = {p.id: p.nombre for p in extra.personajes}
+        bib = {p.id: p for p in extra.personajes}
         art = ArtSpec(
             characters=[CharacterSpec(id=p.id, name=names[p.id], color=p.color, base_tags=p.base_tags,
-                                      outfits=[p.traje], expressions=[e.id for e in p.expresiones])
+                                      outfits=[p.traje], expressions=[e.id for e in p.expresiones],
+                                      pies=bib[p.id].pies, especie=bib[p.id].especie)
                         for p in out.personajes],
             locations=[LocationSpec(id=lg.id, prompt=lg.tags) for lg in out.lugares],
             cgs=[CGSpec(id=c.id, chars=c.personajes, prompt=c.tags) for c in out.cgs])
