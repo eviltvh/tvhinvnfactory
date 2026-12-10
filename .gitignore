@@ -11,3 +11,4 @@ examples/*/reports/
 secretos.toml
 projects/*/state/
 examples/*/state/
+.env

@@ -30,10 +30,20 @@ def main(argv: list[str] | None = None) -> int:
     pm.add_argument("project", help="carpeta de la novela")
     pm.add_argument("accion", nargs="?", default="ver", choices=["ver", "usar", "perfil", "reset", "verificar"])
     pm.add_argument("valores", nargs="*", help="usar <rol> <modelo> | perfil <nombre>")
+    pd = sub.add_parser("doctor", help="comprueba GPU, Ollama, ComfyUI y Ren'Py (Fase 0)")
+    pd.add_argument("project", nargs="?", help="carpeta de la novela (opcional)")
     pt = sub.add_parser("telegram", help="arranca el bot de Telegram para esta novela")
     pt.add_argument("project", help="carpeta de la novela")
     args = ap.parse_args(argv)
 
+    if args.cmd == "doctor":
+        from .doctor import run_doctor
+        checks = run_doctor(Path(args.project) if args.project else None)
+        for c in checks:
+            print(f"[{ {True: 'OK ', False: 'MAL', None: 'ojo'}[c.ok] }] {c.name}: {c.detail}")
+        bad = [c for c in checks if c.ok is False]
+        print("Listo para la fábrica." if not bad else f"{len(bad)} cosas por arreglar.")
+        return 1 if bad else 0
     if args.cmd == "modelos":
         return _models_cmd(args)
     if args.cmd == "telegram":
