@@ -83,6 +83,17 @@ class FakeBackend:
         return {"segundos": 0.0}
 
 
+@pytest.fixture(autouse=True)
+def aislado(monkeypatch, tmp_path):
+    """Los tests no tocan tu PC: ni el SDK de Ren'Py de .env, ni plantilla, ni proxies."""
+    monkeypatch.setattr("factory.project.repo_env", lambda: {})
+    monkeypatch.setattr("factory.orquestador.repo_env", lambda: {})
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))       # ~/ai/... no existe en los tests
+    for k in ("RENPY_SDK", "RENPY_TEMPLATE", "http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("no_proxy", "*")
+
+
 def make(tmp_path, llm=None, modo="auto"):
     root = tmp_path / "beta"
     nueva(root, idea="faro", capitulos=2)
@@ -236,7 +247,13 @@ def test_comfy_backend_contra_servidor_falso(tmp_path):
     init.write_bytes(png.getvalue())
     job = ImageJob("p", "n", 64, 64, 4, 5.0, 7, "Illustrious-XL-v2.0.safetensors", init_image=init, denoise=0.55)
     dest = tmp_path / "out.png"
-    ComfyBackend(models).generate(job, dest)
+    ComfyBackend(models, timeout=15).generate(job, dest)
     srv.shutdown()
     assert dest.read_bytes() == png.getvalue() and seen["upload"]
     assert seen["graph"]["8"]["inputs"]["image"] == "subida.png"
+
+
+def test_auto_no_se_queda_esperando(tmp_path):
+    root, fab, out = make(tmp_path, fake_llm({"Scout": 3}))
+    assert fab.correr() == 0
+    assert "Parado: 'scout' necesita tu ayuda" in "\n".join(out)

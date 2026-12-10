@@ -330,6 +330,11 @@ class Fabrica:
             except (OSError, ValueError, KeyError) as e:
                 self.out(f"Te espera '{step.id}' ({step.description or step.role}). (No pude mostrar el detalle: {e})")
             self.out("=" * 70)
+        if self.modo == "auto" and step.kind != "gate":
+            # En modo automático no hay nadie a quien esperar: se para y lo dice.
+            self.log(f"Parado: '{step.id}' necesita tu ayuda (ver arriba). Contesta con "
+                     f"`pynvl -m factory aprobar {self.root} {step.id} <respuesta>` o 'saltar', y vuelve a `correr`.")
+            return "salir"
         if self.modo != "terminal":
             self._esperar_msg(f"esp|{key}", f"Esperando tu respuesta en '{step.id}': Telegram (/aprobar {step.id}, "
                               f"/cambios {step.id} <nota>) o en otra terminal: "

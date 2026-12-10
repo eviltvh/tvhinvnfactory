@@ -45,6 +45,7 @@ def demo(tmp_path, monkeypatch):
     monkeypatch.delenv("RENPY_SDK", raising=False)
     monkeypatch.delenv("RENPY_TEMPLATE", raising=False)
     monkeypatch.setattr("factory.project.repo_env", lambda: {})
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     root = tmp_path / "demo"
     shutil.copytree(DEMO, root, ignore=shutil.ignore_patterns("game", "reports", "state"))
     return root
