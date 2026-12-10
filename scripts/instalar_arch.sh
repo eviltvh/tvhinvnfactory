@@ -2,11 +2,11 @@
 # Fase 0 en Arch Linux (o derivadas: EndeavourOS, Manjaro, CachyOS...).
 #
 # Instala lo que necesita la fábrica, sin tocar nada que ya tengas:
-#   1. Ollama con CUDA (paquete ollama-cuda de los repos oficiales) como servicio.
+#   1. Ollama con CUDA (paquete ollama-cuda). Sin servicio: la fábrica lo arranca cuando lo necesita.
 #   2. uv, git y herramientas básicas.
 #   3. ComfyUI en ~/ai/ComfyUI con su propio entorno de Python 3.12 y PyTorch CUDA.
 #   4. Ren'Py SDK en ~/ai/renpy-<versión>-sdk.
-#   5. El entorno de la fábrica (.venv del repo) y los modelos de modelos.toml.
+#   5. El entorno de la fábrica (.venv del repo), el comando pynvl y los modelos de modelos.toml.
 #
 # Cada paso pregunta antes de hacer nada. Uso:
 #   bash scripts/instalar_arch.sh            # interactivo
@@ -44,10 +44,12 @@ else
   ok "Paquetes: ${PKGS[*]}"
 fi
 
-if ! systemctl is-active --quiet ollama; then
-  if ask "Activar el servicio de Ollama (arranca con el sistema)?"; then sudo systemctl enable --now ollama; fi
+# Ollama no necesita estar siempre activo: la fábrica lo arranca bajo demanda
+# (ollama_auto en modelos.toml) y lo apaga al terminar.
+if systemctl is-enabled --quiet ollama 2>/dev/null; then
+  info "El servicio ollama está activado. No hace falta; si quieres que solo corra con la fábrica:"
+  info "  sudo systemctl disable --now ollama"
 fi
-systemctl is-active --quiet ollama && ok "Ollama en marcha"
 
 mkdir -p "$AI_DIR"
 
@@ -90,24 +92,38 @@ if [[ ! -d "$REPO_DIR/.venv" ]]; then
     (cd "$REPO_DIR" && uv venv --python 3.12 .venv && uv pip install --python .venv -e ".[dev]")
   fi
 fi
+# pynvl: el Python del entorno sin activar el venv
+mkdir -p "$HOME/.local/bin"
+if [[ ! -e "$HOME/.local/bin/pynvl" ]]; then
+  ln -s "$REPO_DIR/scripts/pynvl" "$HOME/.local/bin/pynvl"
+  ok "Comando pynvl instalado en ~/.local/bin"
+fi
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) warn "Añade ~/.local/bin a tu PATH (p. ej. en ~/.bashrc o ~/.zshrc)";; esac
+
 if [[ -x "$SDK/renpy.sh" ]] && ! grep -q "^RENPY_SDK=" "$REPO_DIR/.env" 2>/dev/null; then
   echo "RENPY_SDK=$SDK" >> "$REPO_DIR/.env"
   ok "Ruta del SDK guardada en .env (la fábrica la lee sola)"
 fi
 
 # ------------------------------------------------------------ 5. modelos de texto
-if systemctl is-active --quiet ollama && [[ -x "$REPO_DIR/.venv/bin/python" ]]; then
+# `factory modelos ... verificar` arranca Ollama solo si hace falta y lo apaga al terminar.
+if [[ -x "$REPO_DIR/.venv/bin/python" ]] && command -v ollama >/dev/null; then
   MODELS=$("$REPO_DIR/.venv/bin/python" -c "
 from factory.models import load_models
 m = load_models(None)
 print(' '.join(sorted({m.llm_for(r)[1].nombre for r in m.cfg.roles})))")
-  for name in $MODELS; do
-    if ollama list | awk '{print $1}' | grep -qx "$name"; then ok "Modelo $name"
-    elif ask "Descargar $name con Ollama?"; then ollama pull "$name"; fi
-  done
+  if ask "Descargar los modelos de texto ($MODELS)? Son varios GB"; then
+    "$REPO_DIR/.venv/bin/python" - "$MODELS" <<'PY'
+import subprocess, sys
+from factory.ollama_runtime import ensure_ollama
+ensure_ollama()          # arranca Ollama solo mientras descarga
+for name in sys.argv[1].split():
+    subprocess.run(["ollama", "pull", name], check=False)
+PY
+  fi
 fi
 
 echo
 info "Los checkpoints de imagen (Illustrious XL) se descargan a mano en $COMFY/models/checkpoints"
 info "y su nombre de archivo va en modelos.toml ([imagen.illustrious] checkpoint = ...)."
-info "Comprueba todo con:  .venv/bin/python -m factory doctor examples/demo"
+info "Comprueba todo con:  pynvl -m factory doctor examples/demo"

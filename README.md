@@ -21,10 +21,26 @@ Todavía no hay IA: eso es la Fase 2 (texto) y la Fase 3 (imágenes).
 ```bash
 git clone https://github.com/eviltvh/tvhinvnfactory && cd tvhinvnfactory
 bash scripts/instalar_arch.sh        # pregunta antes de cada paso; --si para aceptar todo
-.venv/bin/python -m factory doctor examples/demo
+pynvl -m factory doctor examples/demo
 ```
 
-El script necesita el driver de NVIDIA ya funcionando (`nvidia-smi`). Instala `ollama-cuda` como servicio, ComfyUI en `~/ai/ComfyUI` (Python 3.12 con `uv` y PyTorch CUDA 12.8), el SDK de Ren'Py 8.5.3 en `~/ai/` (su ruta queda en `.env`), el entorno de la fábrica y los modelos de texto de `modelos.toml`. El checkpoint de imagen (Illustrious XL) se descarga a mano en `~/ai/ComfyUI/models/checkpoints`. `factory doctor` comprueba GPU y VRAM, Ren'Py, Ollama con sus modelos y ComfyUI con sus checkpoints.
+El script necesita el driver de NVIDIA ya funcionando (`nvidia-smi`). Instala `ollama-cuda` (sin servicio: la fábrica lo arranca cuando lo necesita), ComfyUI en `~/ai/ComfyUI` (Python 3.12 con `uv` y PyTorch CUDA 12.8), el SDK de Ren'Py 8.5.3 en `~/ai/` (su ruta queda en `.env`), el entorno de la fábrica y los modelos de texto de `modelos.toml`. El checkpoint de imagen (Illustrious XL) se descarga a mano en `~/ai/ComfyUI/models/checkpoints`. `factory doctor` comprueba GPU y VRAM, Ren'Py, Ollama con sus modelos y ComfyUI con sus checkpoints.
+
+## pynvl
+
+`pynvl` es el Python del entorno de la fábrica sin activar el venv (el script de Arch lo enlaza en `~/.local/bin`):
+
+```bash
+pynvl archivo.py
+pynvl -m pip install paquete
+pynvl -m factory doctor examples/demo
+```
+
+Usa `$PYNVL_VENV` si lo defines; si no, el primer `.venv` desde la carpeta actual hacia arriba; si no, el `.venv` del repo.
+
+## Ollama bajo demanda
+
+No hace falta `ollama serve` ni el servicio de systemd. Cuando la fábrica necesita un modelo de texto (`factory/llm.py`, `factory modelos ... verificar`, `factory doctor`), comprueba si Ollama responde y, si no, lo arranca en segundo plano (`factory/ollama_runtime.py`, log en `~/.cache/tvhinvnfactory/ollama.log`). Si lo arrancó ella, lo apaga al terminar; si ya estaba corriendo, no lo toca. Se controla con `ollama_auto` y `ollama_parar_al_salir` en `modelos.toml`.
 
 ## Uso
 

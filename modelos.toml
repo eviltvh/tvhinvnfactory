@@ -4,6 +4,10 @@
 #                     o en Telegram:  /usar coder qwen3
 
 ollama_host = "http://localhost:11434"
+# Ollama se arranca solo cuando la fábrica lo necesita (no hace falta `ollama serve`
+# ni el servicio de systemd) y se apaga al terminar si lo arrancó ella.
+ollama_auto = true
+ollama_parar_al_salir = true
 comfyui_host = "http://127.0.0.1:8188"
 
 # ---------------------------------------------------------------- texto (Ollama)

@@ -69,6 +69,8 @@ class ImageModel(BaseModel):
 class ModelsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ollama_host: str = "http://localhost:11434"
+    ollama_auto: bool = True              # arrancar `ollama serve` solo cuando haga falta
+    ollama_parar_al_salir: bool = True    # apagarlo al terminar si lo arrancó la fábrica
     comfyui_host: str = "http://127.0.0.1:8188"
     llm: dict[str, LLMModel] = Field(default_factory=dict)
     imagen: dict[str, ImageModel] = Field(default_factory=dict)
@@ -173,6 +175,11 @@ class Models:
         problems = []
         used_llm = {self.llm_for(r)[1].nombre for r in LLM_ROLES.values() if self._safe(self.llm_for, r)}
         try:
+            from .ollama_runtime import OllamaUnavailable, ensure_from_config
+            try:
+                ensure_from_config(self.cfg)
+            except OllamaUnavailable as e:
+                raise OSError(str(e))
             with urllib.request.urlopen(f"{self.cfg.ollama_host}/api/tags", timeout=timeout) as r:
                 installed = {m["name"] for m in json.load(r).get("models", [])}
             for name in sorted(used_llm):
