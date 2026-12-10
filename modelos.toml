@@ -50,7 +50,7 @@ nota = "Para pruebas rápidas o poca VRAM."
 # checkpoint = nombre exacto del archivo en ComfyUI/models/checkpoints
 
 [imagen.illustrious]
-checkpoint = "illustriousXL_v01.safetensors"
+checkpoint = "Illustrious-XL-v2.0.safetensors"
 workflow = "workflows/sdxl_basico.json"
 pasos = 28
 cfg = 5.5
@@ -58,7 +58,7 @@ ancho = 832
 alto = 1216
 
 [imagen.illustrious_fondos]
-checkpoint = "illustriousXL_v01.safetensors"
+checkpoint = "Illustrious-XL-v2.0.safetensors"
 workflow = "workflows/sdxl_basico.json"
 pasos = 30
 cfg = 5.0
