@@ -17,6 +17,7 @@ Diseño completo: documento "Fábrica local de novelas visuales: diseño v1".
 pynvl -m factory nueva  projects/beta --idea "tu idea en una frase" --capitulos 2
 pynvl -m factory correr projects/beta            # te pregunta en la terminal en cada aprobación
 pynvl -m factory correr projects/beta --esperar  # o: espera tus aprobaciones de Telegram
+pynvl -m factory correr projects/beta --semi     # o: tú eliges la idea y el resto se aprueba solo
 pynvl -m factory correr projects/beta --auto     # o: aprueba todo solo
 pynvl -m factory estado projects/beta
 ~/ai/renpy-8.5.3-sdk/renpy.sh projects/beta      # jugarla

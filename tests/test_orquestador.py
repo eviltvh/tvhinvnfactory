@@ -257,3 +257,15 @@ def test_auto_no_se_queda_esperando(tmp_path):
     root, fab, out = make(tmp_path, fake_llm({"Scout": 3}))
     assert fab.correr() == 0
     assert "Parado: 'scout' necesita tu ayuda" in "\n".join(out)
+
+
+def test_semiautonomo_solo_pregunta_la_idea(tmp_path):
+    preguntas = []
+    root, fab, out = make(tmp_path, modo="semi")
+    fab.inp = lambda texto: preguntas.append(texto) or "3, con humor"
+    assert fab.correr() == 0
+    assert len(preguntas) == 1 and "propuesta" in preguntas[0]
+    p = Pipeline.load(root / "state" / "pipeline.json")
+    assert p.finished() and p.get("gate_idea").respuesta == "3, con humor"
+    assert json.loads((root / "plan" / "theme.json").read_text())["title"] == "Idea 3"
+    assert "gate_estructura: aprobado automáticamente" in "\n".join(out)

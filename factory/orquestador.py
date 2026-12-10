@@ -160,7 +160,8 @@ class Fabrica:
         p.start(step)
         p.save(self.pp)
         if step.kind == "gate":
-            if self.modo == "auto":
+            # auto: aprueba todo solo. semi: solo te pregunta la idea (gate_idea); el resto se aprueba solo.
+            if self.modo == "auto" or (self.modo == "semi" and step.id != "gate_idea"):
                 p.answer(step.id, "1" if step.id == "gate_idea" else "aprobado (modo auto)")
                 p.save(self.pp)
                 self.log(f"{step.id}: aprobado automáticamente")
@@ -330,12 +331,12 @@ class Fabrica:
             except (OSError, ValueError, KeyError) as e:
                 self.out(f"Te espera '{step.id}' ({step.description or step.role}). (No pude mostrar el detalle: {e})")
             self.out("=" * 70)
-        if self.modo == "auto" and step.kind != "gate":
+        if self.modo in ("auto", "semi") and step.kind != "gate":
             # En modo automático no hay nadie a quien esperar: se para y lo dice.
             self.log(f"Parado: '{step.id}' necesita tu ayuda (ver arriba). Contesta con "
                      f"`pynvl -m factory aprobar {self.root} {step.id} <respuesta>` o 'saltar', y vuelve a `correr`.")
             return "salir"
-        if self.modo != "terminal":
+        if self.modo not in ("terminal", "semi"):
             self._esperar_msg(f"esp|{key}", f"Esperando tu respuesta en '{step.id}': Telegram (/aprobar {step.id}, "
                               f"/cambios {step.id} <nota>) o en otra terminal: "
                               f"pynvl -m factory aprobar {self.root} {step.id} [nota]")

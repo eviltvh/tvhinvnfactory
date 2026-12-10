@@ -46,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     modo.add_argument("--esperar", action="store_true",
                       help="no preguntar en la terminal: esperar las aprobaciones de Telegram o de `factory aprobar`")
     modo.add_argument("--auto", action="store_true", help="aprobar todo solo (prueba sin supervisión)")
+    modo.add_argument("--semi", action="store_true",
+                      help="semiautónomo: tú eliges la idea del Scout y el resto se aprueba solo")
     pe = sub.add_parser("estado", help="cómo va la fábrica y qué espera de ti")
     pe.add_argument("project", help="carpeta de la novela")
     for name, help_ in [("aprobar", "aprueba un punto de aprobación (o responde a una pregunta)"),
@@ -71,7 +73,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "correr":
         from .orquestador import main_correr
-        return main_correr(Path(args.project), "esperar" if args.esperar else "auto" if args.auto else "terminal")
+        return main_correr(Path(args.project), "esperar" if args.esperar else "auto" if args.auto
+                           else "semi" if args.semi else "terminal")
     if args.cmd == "estado":
         from .pipeline import Pipeline
         p = Pipeline.load(Path(args.project) / "state" / "pipeline.json")
