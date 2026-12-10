@@ -27,6 +27,21 @@ from .catalog import Entry, load_catalog
 from .schemas import ArtSpec, AssetManifest, Bible, Chapter
 
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def repo_env() -> dict[str, str]:
+    """Variables de `.env` en la raíz del repo (las escribe scripts/instalar_arch.sh)."""
+    path = REPO_ROOT / ".env"
+    out = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, _, v = line.partition("=")
+                out[k.strip()] = v.strip().strip('"')
+    return out
+
+
 @dataclass
 class Project:
     root: Path
@@ -50,7 +65,7 @@ class Project:
         return self.root / "custom" / "rpy"
 
     def renpy_sdk(self) -> Optional[Path]:
-        sdk = os.environ.get("RENPY_SDK") or self.config.get("renpy", {}).get("sdk")
+        sdk = os.environ.get("RENPY_SDK") or self.config.get("renpy", {}).get("sdk") or repo_env().get("RENPY_SDK")
         return Path(sdk).expanduser() if sdk else None
 
     def renpy_template(self) -> Optional[Path]:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -25,7 +26,29 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("project", help="carpeta de la novela")
         if name == "test":
             p.add_argument("--chapter", type=int, help="probar solo este capítulo")
+    pm = sub.add_parser("modelos", help="ver o cambiar qué modelo usa cada rol")
+    pm.add_argument("project", help="carpeta de la novela")
+    pm.add_argument("accion", nargs="?", default="ver", choices=["ver", "usar", "perfil", "reset", "verificar"])
+    pm.add_argument("valores", nargs="*", help="usar <rol> <modelo> | perfil <nombre>")
+    pd = sub.add_parser("doctor", help="comprueba GPU, Ollama, ComfyUI y Ren'Py (Fase 0)")
+    pd.add_argument("project", nargs="?", help="carpeta de la novela (opcional)")
+    pt = sub.add_parser("telegram", help="arranca el bot de Telegram para esta novela")
+    pt.add_argument("project", help="carpeta de la novela")
     args = ap.parse_args(argv)
+
+    if args.cmd == "doctor":
+        from .doctor import run_doctor
+        checks = run_doctor(Path(args.project) if args.project else None)
+        for c in checks:
+            print(f"[{ {True: 'OK ', False: 'MAL', None: 'ojo'}[c.ok] }] {c.name}: {c.detail}")
+        bad = [c for c in checks if c.ok is False]
+        print("Listo para la fábrica." if not bad else f"{len(bad)} cosas por arreglar.")
+        return 1 if bad else 0
+    if args.cmd == "modelos":
+        return _models_cmd(args)
+    if args.cmd == "telegram":
+        from .telegram_bot import run_bot
+        return run_bot(Path(args.project))
 
     try:
         project = load_project(args.project)
@@ -78,6 +101,33 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("RESULTADO: PASA")
     return 0 if rep.ok else 1
+
+
+def _models_cmd(args) -> int:
+    from .models import load_models
+    try:
+        m = load_models(Path(args.project))
+        if args.accion == "usar":
+            if len(args.valores) != 2:
+                print("uso: factory modelos <novela> usar <rol> <modelo>")
+                return 2
+            print("Hecho:", m.use(*args.valores))
+        elif args.accion == "perfil":
+            print(m.use_profile(args.valores[0] if args.valores else ""))
+        elif args.accion == "reset":
+            m.reset()
+            print("Cambios rápidos borrados; se usa modelos.toml.")
+        elif args.accion == "verificar":
+            problems = m.verify()
+            for pr in problems:
+                print(f"[aviso] {pr}")
+            print("Todo instalado." if not problems else f"{len(problems)} problemas")
+            return 1 if problems else 0
+        print(load_models(Path(args.project)).table())
+        return 0
+    except (ValueError, KeyError) as e:
+        print(f"Error: {e}")
+        return 1
 
 
 if __name__ == "__main__":
