@@ -4,17 +4,27 @@ Tubería 100% local que produce novelas visuales completas en Ren'Py, pensada pa
 Roles: Scout → Director General → Director de Historia + Director de Imagen → Artistas + Coders → Tester por capítulo.
 Diseño completo: documento "Fábrica local de novelas visuales: diseño v1".
 
-## Estado: Fase 1 (esqueleto sin IA)
+## Estado: Fases 1-3 (la fábrica corre de punta a punta)
 
-Ya está:
+- **Agentes de texto** (`factory/agentes.py`): Scout, Director General, Director de Historia, Director de Imagen, Coder (una escena por llamada) y Cronista, con Ollama. Cada respuesta se valida (esquema + ids que existen) y si falla se reintenta con los errores exactos.
+- **Artistas** (`factory/artistas.py`): ComfyUI con Illustrious XL sin workflow guardado. Hoja de referencia por personaje, el resto de expresiones por imagen a imagen desde esa referencia, fondos y CGs. Sprites recortados a PNG transparente y todo ajustado al tamaño del juego.
+- **Orquestador** (`factory/orquestador.py`): `nueva` + `correr`, con puntos de aprobación en la terminal o en Telegram, y retoma si se para.
+- Compilador, Tester, pipeline con estado, gestión de contexto y bot de Telegram como antes.
 
-- **Esquemas** (`factory/schemas.py`) de todos los archivos que se pasan los roles: tema, biblia, estructura, especificación de arte, manifest de imágenes y capítulos.
-- **Compilador** (`factory/compiler.py`) de capítulos JSON a `.rpy`. Las imágenes que aún no existen se dibujan como relleno, así el juego siempre se puede jugar.
-- **Código propio sin límites**: `custom/rpy/` (tu Ren'Py a mano), `custom/catalog.yaml` (funciones que el Coder puede usar), beats `{"rpy": ...}` y bloques `# factory: keep`.
-- **Tester** (`factory/tester.py`): chequeo de referencias, simulación de todas las rutas, `lint` de Ren'Py y testcases generados por cada rama.
-- **Novela de prueba** en `examples/demo` (2 capítulos, 2 personajes, menús, afinidad, un minijuego propio).
+## Tu primera novela (beta de muestra)
 
-Todavía no hay IA: eso es la Fase 2 (texto) y la Fase 3 (imágenes).
+```bash
+pynvl -m factory nueva  projects/beta --idea "tu idea en una frase" --capitulos 2
+pynvl -m factory correr projects/beta            # te pregunta en la terminal en cada aprobación
+pynvl -m factory correr projects/beta --esperar  # o: espera tus aprobaciones de Telegram
+pynvl -m factory correr projects/beta --auto     # o: aprueba todo solo
+pynvl -m factory estado projects/beta
+~/ai/renpy-8.5.3-sdk/renpy.sh projects/beta      # jugarla
+```
+
+Aprobaciones: idea (número de propuesta + nota), biblia y estructura, aspecto de los personajes y cada capítulo. `c <nota>` pide cambios. Si un paso falla 3 veces la fábrica te pregunta: tu respuesta va al siguiente intento, o `saltar`.
+
+Qué mirar para encontrar puntos débiles: `state/fabrica.log` (todo lo que pasó), `reports/resumen_beta.md` (tiempos, reintentos y errores por rol), `state/metricas.jsonl` y `state/metricas_arte.jsonl` (una línea por llamada/imagen), `state/llm/<paso>__<n>.txt` (prompt y respuesta exactos) y `reports/test_report_*.json`.
 
 ## Instalación en Arch Linux (Fase 0)
 
