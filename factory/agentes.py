@@ -220,18 +220,29 @@ def _parece_schema(v) -> bool:
 
 
 def desenvolver(data: Any, schema: dict) -> Any:
-    """Algunos modelos (gpt-oss sin `format`) devuelven el JSON Schema en vez de los datos, o meten
-    los datos dentro de "properties". Lo segundo se arregla solo; lo primero da un error claro."""
-    if not isinstance(data, dict) or "properties" not in data or not (set(data) & {"type", "required", "title"}):
+    """Algunos modelos (gpt-oss sin `format`) devuelven el JSON Schema en vez de los datos, lo mezclan
+    con ellos o meten los datos dentro de "properties". Se rescata lo que sean datos; si no hay
+    datos, el error lo dice claro para el siguiente intento."""
+    if not isinstance(data, dict):
         return data
     want = set(schema.get("properties", {}))
+    junk = (set(data) - want) & (SCHEMA_KEYS | {"$ref", "anyOf"})
+    if not junk:
+        return data
+    out = {k: v for k, v in data.items() if k not in junk}
     props = data.get("properties")
-    if isinstance(props, dict) and props and set(props) <= want and not any(_parece_schema(v) for v in props.values()):
-        return props                       # datos reales metidos en "properties"
-    claves = ", ".join(sorted(want)) or "las del formato"
-    raise AgentError([f"devolviste el ESQUEMA (con 'type', 'properties', 'required', 'title') en vez de los "
-                      f"DATOS. Devuelve directamente un objeto con las claves {claves} rellenas con contenido "
-                      "real, como en el ejemplo de 'Formato de salida', sin copiar el esquema"])
+    if isinstance(props, dict):
+        for k, v in props.items():
+            if k in want and k not in out and not _parece_schema(v) and not (
+                    isinstance(v, dict) and _parece_schema(v.get("items"))):
+                out[k] = v                   # datos reales metidos en "properties"
+    faltan = set(schema.get("required", [])) - set(out)
+    if faltan or not out:
+        claves = ", ".join(sorted(want)) or "las del formato"
+        raise AgentError([f"devolviste el ESQUEMA (con {', '.join(sorted(junk))}) en vez de los DATOS. Devuelve "
+                          f"directamente un objeto con las claves {claves} rellenas con contenido real, como en "
+                          "el ejemplo de 'Formato de salida', sin copiar el esquema"])
+    return out
 
 
 def plantilla(schema: dict) -> Any:
@@ -339,7 +350,13 @@ class Agentes:
         text = ""
         try:
             text = self.llm(role, built.prompt, inline_schema(schema), meta)
-            data = desenvolver(extract_json(text), schema)
+            try:
+                data = desenvolver(extract_json(text), schema)
+            except AgentError as e:
+                if meta.get("cortado"):
+                    e.errors.insert(0, "tu respuesta se cortó por larga: piensa menos y escribe el JSON directamente, "
+                                       "con textos de tags cortos")
+                raise
             if isinstance(data, dict) and "bloqueado" in data and len(data) <= 2:
                 b = Blocked.model_validate(data)
                 raise AgentBlocked(b.bloqueado, b.necesito)

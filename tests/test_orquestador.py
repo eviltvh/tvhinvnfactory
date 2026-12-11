@@ -298,3 +298,36 @@ def test_director_de_imagen_copia_el_esquema(tmp_path, monkeypatch):
     assert [x["ok"] for x in arte] == [False, True]
     assert "devolviste el ESQUEMA" in arte[0]["errores"][0]
     assert desenvolver({"a": 1}, ArteOut.model_json_schema()) == {"a": 1}
+
+
+def test_desenvolver_variantes_del_esquema():
+    from factory.agentes import ArteOut, desenvolver, inline_schema
+    sch = ArteOut.model_json_schema()
+    datos = {"personajes": [], "lugares": [{"id": "muelle", "tags": "pier"}], "cgs": []}
+    # datos buenos + basura de esquema alrededor: se queda con los datos
+    assert desenvolver({**datos, "$defs": {"X": {}}}, sch) == datos
+    # datos dentro de "properties" sin "type" (lo que salió en el PC real)
+    assert desenvolver({"$defs": {}, "additionalProperties": False, "properties": datos}, sch) == datos
+    # solo el esquema: error claro
+    for eco in (sch, inline_schema(sch), {"$defs": {}, "additionalProperties": False,
+                                          "properties": inline_schema(sch)["properties"]}):
+        with pytest.raises(AgentError) as e:
+            desenvolver(eco, sch)
+        assert "devolviste el ESQUEMA" in e.value.errors[0]
+
+
+def test_gptoss_cortado_no_usa_el_razonamiento(monkeypatch):
+    from factory import llm
+    m = load_models(Path("examples/demo"))
+    enviado = {}
+
+    def post(host, path, body, timeout):
+        enviado.update(body)
+        return {"message": {"content": "", "thinking": '{"type": "object", "properties": {}}'},
+                "done_reason": "length"}
+    monkeypatch.setattr(llm, "_post", post)
+    monkeypatch.setattr(llm, "ensure_from_config", lambda cfg: None)
+    meta = {}
+    assert llm.chat(m, "Coder", "hola", schema={"type": "object"}, meta=meta) == ""
+    assert meta["cortado"] and enviado["think"] == "low" and "format" not in enviado
+    assert m.llm_for("Director de Imagen")[0] == "gemma"
