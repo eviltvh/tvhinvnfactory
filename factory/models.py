@@ -63,13 +63,26 @@ class ImageModel(BaseModel):
     cfg: float = 5.5
     ancho: int = 832
     alto: int = 1216
+    sampler: str = "euler_ancestral"
+    scheduler: str = "normal"
+    hires: float = 1.5                # segunda pasada a 1.5x (1.0 = apagada)
+    hires_denoise: float = 0.4
+    hires_pasos: int = 14
+    calidad: str = ""                 # tags de calidad propios del modelo ("" = los de siempre)
+    negativo: str = ""                # negativos extra propios del modelo
     nota: str = ""
 
 
 class ModelsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ollama_host: str = "http://localhost:11434"
+    ollama_auto: bool = True              # arrancar `ollama serve` solo cuando haga falta
+    ollama_parar_al_salir: bool = True    # apagarlo al terminar si lo arrancó la fábrica
     comfyui_host: str = "http://127.0.0.1:8188"
+    comfyui_dir: str = "~/ai/ComfyUI"
+    comfyui_comando: str = ""             # opcional: comando propio para arrancarlo
+    comfyui_auto: bool = True             # arrancar ComfyUI solo cuando haga falta
+    comfyui_parar_al_salir: bool = True
     llm: dict[str, LLMModel] = Field(default_factory=dict)
     imagen: dict[str, ImageModel] = Field(default_factory=dict)
     roles: dict[str, str] = Field(default_factory=dict)         # rol LLM -> alias de llm
@@ -173,6 +186,11 @@ class Models:
         problems = []
         used_llm = {self.llm_for(r)[1].nombre for r in LLM_ROLES.values() if self._safe(self.llm_for, r)}
         try:
+            from .ollama_runtime import OllamaUnavailable, ensure_from_config
+            try:
+                ensure_from_config(self.cfg)
+            except OllamaUnavailable as e:
+                raise OSError(str(e))
             with urllib.request.urlopen(f"{self.cfg.ollama_host}/api/tags", timeout=timeout) as r:
                 installed = {m["name"] for m in json.load(r).get("models", [])}
             for name in sorted(used_llm):
@@ -182,13 +200,20 @@ class Models:
             problems.append(f"no se pudo hablar con Ollama en {self.cfg.ollama_host} ({e})")
         used_ckpt = {self.image_for(k)[1].checkpoint for k in IMAGE_ROLES if self._safe(self.image_for, k)}
         try:
+            from .comfyui_runtime import ComfyUIUnavailable, ensure_comfyui
+            try:
+                ensure_comfyui(self.cfg)
+            except ComfyUIUnavailable as e:
+                raise OSError(str(e))
             url = f"{self.cfg.comfyui_host}/object_info/CheckpointLoaderSimple"
             with urllib.request.urlopen(url, timeout=timeout) as r:
                 info = json.load(r)
             ckpts = set(info["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0])
+            from .artistas import resolver_checkpoint
             for c in sorted(used_ckpt):
-                if c not in ckpts:
-                    problems.append(f"ComfyUI no tiene el checkpoint '{c}' en models/checkpoints")
+                if not resolver_checkpoint(c, sorted(ckpts)):
+                    problems.append(f"ComfyUI no tiene el checkpoint '{c}' en models/checkpoints"
+                                    + (" (descarga NoobAI-XL 1.1 eps, mira ACTUALIZAR-v9.md)" if "noob" in c.lower() else ""))
         except (OSError, KeyError, ValueError) as e:
             problems.append(f"no se pudo consultar ComfyUI en {self.cfg.comfyui_host} ({e})")
         return problems
