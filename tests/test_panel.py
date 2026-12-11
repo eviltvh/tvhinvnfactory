@@ -111,3 +111,29 @@ def test_servidor_http(tmp_path, monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_detecta_codigo_viejo(monkeypatch):
+    import os
+    pid = os.getpid()
+    t = panel.inicio_proceso(pid)
+    assert t and abs(t - __import__("time").time()) < 3600
+    monkeypatch.setattr(panel, "_codigo_mtime", lambda: t + 100)
+    assert panel.codigo_viejo(pid) and not panel.codigo_viejo(None)
+    monkeypatch.setattr(panel, "_codigo_mtime", lambda: t - 100)
+    assert not panel.codigo_viejo(pid)
+
+
+def test_rescata_datos_pegados_tras_el_esquema():
+    """Respuesta real de gpt-oss: el esquema, una llave de más, y luego los datos."""
+    from factory.agentes import ArteOut, extract_json, desenvolver, rescatar_claves
+    sch = ArteOut.model_json_schema()
+    datos = {"personajes": [{"id": "lucia", "color": "#ffb6c1", "base_tags": "furry, cat", "traje": "casual",
+                             "traje_tags": "simple", "expresiones": [{"id": "neutral", "tags": "calm"},
+                                                                    {"id": "feliz", "tags": "smile"}]}],
+             "lugares": [{"id": "salon", "tags": "indoors"}],
+             "cgs": [{"id": "arco", "personajes": ["lucia"], "tags": "close-up"}]}
+    texto = json.dumps(sch)[:-1] + "}," + json.dumps(datos)[1:]
+    with pytest.raises(Exception):
+        desenvolver(extract_json(texto), sch)
+    assert ArteOut.model_validate(rescatar_claves(texto, sch)).personajes[0].id == "lucia"

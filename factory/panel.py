@@ -132,6 +132,46 @@ def proceso_fabrica(root: Path) -> Optional[int]:
     return None
 
 
+PANEL_DESDE = time.time()
+
+
+def _codigo_mtime() -> float:
+    """Cuándo cambió por última vez el código o modelos.toml (p. ej. al descomprimir una versión nueva)."""
+    files = list((REPO_ROOT / "factory").glob("*.py")) + [REPO_ROOT / "modelos.toml"]
+    return max((f.stat().st_mtime for f in files if f.exists()), default=0.0)
+
+
+def inicio_proceso(pid: int) -> Optional[float]:
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        ticks = int(stat.rsplit(")", 1)[1].split()[19])
+        btime = next(int(x.split()[1]) for x in Path("/proc/stat").read_text().splitlines() if x.startswith("btime"))
+        return btime + ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, StopIteration, IndexError):
+        return None
+
+
+def codigo_viejo(pid: Optional[int]) -> bool:
+    """La fábrica que está corriendo arrancó antes de que actualizaras: sigue con el código anterior."""
+    if not pid:
+        return False
+    t = inicio_proceso(pid)
+    return t is not None and t + 2 < _codigo_mtime()
+
+
+def reiniciar(root: Path, modo: str, espera: float = 40) -> int:
+    """Para la fábrica (guardando dónde iba) y la vuelve a arrancar con el código nuevo."""
+    if detener(root):
+        fin = time.time() + espera
+        while proceso_fabrica(root) and time.time() < fin:
+            time.sleep(0.5)
+        pid = proceso_fabrica(root)
+        if pid:
+            os.kill(pid, signal.SIGTERM)
+            time.sleep(1)
+    return arrancar(root, modo)
+
+
 def arrancar(root: Path, modo: str) -> int:
     """Lanza la fábrica en segundo plano. Sobrevive aunque cierres el panel."""
     root = Path(root).resolve()
@@ -275,7 +315,8 @@ def estado(root: Path, detalle: bool = True) -> dict:
     info = _leer(root / "state" / "panel.json", {}) or {}
     res = {"nombre": root.name, "titulo": _titulo(root), "situacion": situacion, "frase": frase,
            "porcentaje": round(100 * hechos / len(vivos)) if vivos else 0, "hechos": hechos, "total": len(vivos),
-           "corriendo": bool(pid), "pausa": is_paused(root), "modo": info.get("modo", "")}
+           "corriendo": bool(pid), "pausa": is_paused(root), "modo": info.get("modo", ""),
+           "codigo_viejo": codigo_viejo(pid), "panel_viejo": PANEL_DESDE + 2 < _codigo_mtime()}
     if not detalle:
         return res
     etapas: dict[str, dict] = {}
@@ -464,6 +505,11 @@ def hacer_handler(panel: Panel):
                         modo = "semi"
                     arrancar(root, modo)
                     return self._json({"ok": True, "msg": "La fábrica sigue trabajando"})
+                if accion == "reiniciar":
+                    modo = (_leer(root / "state" / "panel.json", {}) or {}).get("modo") or "semi"
+                    threading.Thread(target=reiniciar, args=(root, modo if modo in MODOS else "semi"),
+                                     daemon=True).start()
+                    return self._json({"ok": True, "msg": "Reiniciando con la versión nueva…"})
                 if accion == "detener":
                     return self._json({"ok": detener(root), "msg": "Parando… guarda dónde iba"})
                 if accion == "pausa":

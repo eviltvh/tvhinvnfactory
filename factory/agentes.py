@@ -245,6 +245,37 @@ def desenvolver(data: Any, schema: dict) -> Any:
     return out
 
 
+def rescatar_claves(text: str, schema: dict) -> Optional[dict]:
+    """Último recurso cuando el modelo pega el esquema y DESPUÉS los datos, a veces con una llave de
+    más que deja el JSON roto: busca cada clave del formato en el texto y se queda con el último
+    valor que sea un dato (no un trozo de esquema)."""
+    dec = json.JSONDecoder()
+    props = inline_schema(schema).get("properties", {})
+
+    def encaja(val, sch) -> bool:      # forma gruesa: lista de objetos / lista de textos / texto
+        t = sch.get("type")
+        if t == "array":
+            items = sch.get("items", {})
+            return isinstance(val, list) and all(encaja(v, items) for v in val)
+        if t == "object" or "properties" in sch:
+            return isinstance(val, dict) and not _parece_schema(val) and set(val) <= set(sch.get("properties", val))
+        if t == "string":
+            return isinstance(val, str)
+        return True
+    out = {}
+    for key in schema.get("properties", {}):
+        for m in re.finditer(r'"%s"\s*:\s*' % re.escape(key), text):
+            try:
+                val, _ = dec.raw_decode(text, m.end())
+            except json.JSONDecodeError:
+                continue
+            if _parece_schema(val) or (isinstance(val, dict) and "items" in val) or not encaja(val, props[key]):
+                continue
+            out[key] = val
+    faltan = set(schema.get("required", [])) - set(out)
+    return out if out and not faltan else None
+
+
 def plantilla(schema: dict) -> Any:
     """Esqueleto de respuesta a partir del esquema: los modelos rellenan mejor una forma que un JSON Schema."""
     def walk(n):
@@ -351,7 +382,12 @@ class Agentes:
         try:
             text = self.llm(role, built.prompt, inline_schema(schema), meta)
             try:
-                data = desenvolver(extract_json(text), schema)
+                try:
+                    data = desenvolver(extract_json(text), schema)
+                except AgentError:
+                    data = rescatar_claves(text, schema)
+                    if data is None:
+                        raise
             except AgentError as e:
                 if meta.get("cortado"):
                     e.errors.insert(0, "tu respuesta se cortó por larga: piensa menos y escribe el JSON directamente, "
@@ -406,7 +442,10 @@ class Agentes:
         if not p.exists():
             return ""
         notes = [json.loads(line).get("text", "") for line in p.read_text(encoding="utf-8").splitlines() if line]
-        return "\n".join(f"- {n}" for n in notes[-10:] if n and not n.strip().isdigit())
+        triviales = {"reintenta", "reintentar", "aprobado", "ok", "saltar", "si", "sí", ""}
+        utiles = [n for n in notes if n and not n.strip().isdigit() and n.strip().lower() not in triviales
+                  and "extra inputs" not in n.lower()]
+        return "\n".join(f"- {n}" for n in utiles[-10:])
 
     def _showcase_text(self) -> str:
         if not self.encargo().get("showcase"):
@@ -555,8 +594,9 @@ class Agentes:
             "3 a 4 expresiones por personaje; la primera es 'neutral'; ids en español sin acentos (feliz, triste, "
             "enfadada, sorprendida...) y tags en inglés (smile, crying, angry, surprised, blush...)",
             "color en hex para el nombre (#rrggbb)",
-            "un lugar por cada sitio donde ocurren escenas (ids en minúsculas sin acentos) con tags en inglés del "
-            "escenario sin personas",
+            "lugares = SITIOS físicos (p. ej. 'salon', 'jardin', 'calle'), no escenas: varias escenas comparten "
+            "lugar y el id de un lugar nunca es el label de una escena; ids en minúsculas sin acentos, tags en "
+            "inglés del escenario sin personas (p. ej. 'indoors, cozy spa room, wooden floor, no humans')",
             "1 o 2 CGs para los momentos clave, con los ids de los personajes que salen y tags en inglés",
             f"en total (expresiones de todos + lugares + CGs) no más de {max_imagenes} imágenes"],
             previous="el autor aprobó la estructura", nxt="los Artistas generan las imágenes y los Coders solo "
@@ -584,6 +624,11 @@ class Agentes:
             if p.expresiones and p.expresiones[0].id != "neutral":
                 errs.append(f"la primera expresión de {p.id} debe ser 'neutral'")
         errs += ident_errors([lg.id for lg in out.lugares] + [c.id for c in out.cgs], "El id de lugar/CG")
+        labels = {sc.label for c in outline.chapters for sc in c.scenes}
+        escenas = [lg.id for lg in out.lugares if lg.id in labels]
+        if escenas:
+            errs.append(f"estos lugares son labels de escenas, no sitios: {escenas}. Usa sitios físicos "
+                        "(salon, jardin...) que compartan varias escenas")
         for c in out.cgs:
             bad = [x for x in c.personajes if x not in ids]
             if bad:

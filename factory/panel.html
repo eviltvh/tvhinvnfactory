@@ -142,6 +142,7 @@ summary{cursor:pointer;padding:10px 0;font:700 12px var(--mono);letter-spacing:.
 .toast.bad{background:#000;color:var(--fg);border-top:1px dashed var(--fg)}
 .zoom{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;z-index:30;cursor:zoom-out}
 .zoom img{max-width:94vw;max-height:94vh}
+.viejo{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2px solid var(--y);padding:10px 16px;color:var(--y);flex-wrap:wrap}
 .cambios{display:none;margin-top:12px}
 .cambios.on{display:block}
 .tag{display:inline-block;font:400 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);padding:1px 7px;margin:0 4px 4px 0;color:var(--mu)}
@@ -305,7 +306,9 @@ function pintarCab(d){
   botones.push(`<button class="ghost" onclick="accion('carpeta')">📁 Carpeta</button>`);
   const modo = {semi:"solo eliges la idea", manual:"revisas cada etapa", auto:"todo automático"}[d.modo];
   const g = salto(d.porcentaje);
-  $("#cab").innerHTML = `<div class="top"><div class="estado">${badge(d)}<span class="muted">${d.hechos}/${d.total} pasos${modo ? " · " + modo : ""}</span></div><div class="row">${botones.join("")}</div></div>
+  const aviso_viejo = d.codigo_viejo ? `<div class="viejo"><span>✳ La fábrica sigue corriendo con la versión anterior del código (arrancó antes de que actualizaras). Lo que hagas ahora usa lo viejo.</span><button class="pri" onclick="accion('reiniciar')">Reiniciar con la versión nueva</button></div>`
+    : d.panel_viejo ? `<div class="viejo"><span>✳ Este panel es de la versión anterior: ciérralo (Ctrl+C donde lo abriste) y vuelve a abrirlo con <b>pynvl -m factory panel</b>.</span></div>` : "";
+  $("#cab").innerHTML = aviso_viejo + `<div class="top"><div class="estado">${badge(d)}<span class="muted">${d.hechos}/${d.total} pasos${modo ? " · " + modo : ""}</span></div><div class="row">${botones.join("")}</div></div>
     <div class="gigante" style="--h:${70 + g * 1.1}px"><h2 style="--gfs:${60 + g * 1.4}px">${esc(d.titulo)}</h2></div>
     <div class="datos"><div><p class="frase">${esc(d.frase)}</p>${d.encargo.idea ? `<div class="muted" style="margin-top:6px">idea: «${esc(d.encargo.idea)}»</div>` : ""}</div><div class="pct">${d.porcentaje}%</div></div>
     <div class="barra"><div class="bar"><i style="width:${g}%"></i></div></div>`;
