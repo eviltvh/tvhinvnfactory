@@ -269,3 +269,32 @@ def test_semiautonomo_solo_pregunta_la_idea(tmp_path):
     assert p.finished() and p.get("gate_idea").respuesta == "3, con humor"
     assert json.loads((root / "plan" / "theme.json").read_text())["title"] == "Idea 3"
     assert "gate_estructura: aprobado automáticamente" in "\n".join(out)
+
+
+def test_director_de_imagen_copia_el_esquema(tmp_path, monkeypatch):
+    """gpt-oss (sin `format`) a veces devuelve el JSON Schema: error claro y reintento; si mete los
+    datos dentro de "properties", se desenvuelven solos."""
+    from factory.agentes import ArteOut, desenvolver
+    monkeypatch.delenv("RENPY_SDK", raising=False)
+    base = fake_llm()
+    veces = {"n": 0}
+
+    def llm(role, prompt, schema, meta):
+        if role == "Director de Imagen":
+            veces["n"] += 1
+            assert "No copies el esquema" in prompt and '"base_tags": "1girl, silver hair' in prompt
+            if veces["n"] == 1:
+                meta.update({"modelo": "falso"})
+                return json.dumps(ArteOut.model_json_schema())
+            if veces["n"] == 2:
+                datos = json.loads(base(role, prompt, schema, meta))
+                return json.dumps({"type": "object", "title": "ArteOut", "properties": datos,
+                                   "required": list(datos)})
+        return base(role, prompt, schema, meta)
+    root, fab, out = make(tmp_path, llm)
+    assert fab.correr() == 0, "\n".join(out)
+    lines = [json.loads(x) for x in (root / "state" / "metricas.jsonl").read_text().splitlines()]
+    arte = [x for x in lines if x["rol"] == "Director de Imagen"]
+    assert [x["ok"] for x in arte] == [False, True]
+    assert "devolviste el ESQUEMA" in arte[0]["errores"][0]
+    assert desenvolver({"a": 1}, ArteOut.model_json_schema()) == {"a": 1}

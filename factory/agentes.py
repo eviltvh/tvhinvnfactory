@@ -208,6 +208,78 @@ def inline_schema(schema: dict) -> dict:
     return walk(schema)
 
 
+# ------------------------------------------------------------------ el modelo copia el esquema
+
+SCHEMA_KEYS = {"type", "properties", "required", "title", "$defs", "$schema", "description",
+               "additionalProperties", "items", "definitions"}
+
+
+def _parece_schema(v) -> bool:
+    return isinstance(v, dict) and bool(v) and set(v) <= SCHEMA_KEYS | {"minItems", "maxItems", "default",
+                                                                         "enum", "anyOf", "$ref", "format"}
+
+
+def desenvolver(data: Any, schema: dict) -> Any:
+    """Algunos modelos (gpt-oss sin `format`) devuelven el JSON Schema en vez de los datos, o meten
+    los datos dentro de "properties". Lo segundo se arregla solo; lo primero da un error claro."""
+    if not isinstance(data, dict) or "properties" not in data or not (set(data) & {"type", "required", "title"}):
+        return data
+    want = set(schema.get("properties", {}))
+    props = data.get("properties")
+    if isinstance(props, dict) and props and set(props) <= want and not any(_parece_schema(v) for v in props.values()):
+        return props                       # datos reales metidos en "properties"
+    claves = ", ".join(sorted(want)) or "las del formato"
+    raise AgentError([f"devolviste el ESQUEMA (con 'type', 'properties', 'required', 'title') en vez de los "
+                      f"DATOS. Devuelve directamente un objeto con las claves {claves} rellenas con contenido "
+                      "real, como en el ejemplo de 'Formato de salida', sin copiar el esquema"])
+
+
+def plantilla(schema: dict) -> Any:
+    """Esqueleto de respuesta a partir del esquema: los modelos rellenan mejor una forma que un JSON Schema."""
+    def walk(n):
+        if not isinstance(n, dict):
+            return "..."
+        if "anyOf" in n:
+            return walk(next((x for x in n["anyOf"] if x.get("type") != "null"), n["anyOf"][0]))
+        t = n.get("type")
+        if isinstance(t, list):
+            t = next((x for x in t if x != "null"), t[0])
+        if t == "object" or "properties" in n:
+            return {k: walk(v) for k, v in n.get("properties", {}).items()}
+        if t == "array":
+            return [walk(n.get("items", {}))]
+        if "enum" in n:
+            return " | ".join(map(str, n["enum"]))
+        return {"integer": 0, "number": 0, "boolean": False}.get(t, "<texto>")
+    return walk(inline_schema(schema))
+
+
+def seccion_formato(schema: dict, ejemplo: Any = None) -> Section:
+    forma = ejemplo if ejemplo is not None else plantilla(schema)
+    texto = ("Responde SOLO con un objeto JSON con ESTA FORMA, rellenado con contenido real "
+             f"({'ejemplo' if ejemplo is not None else 'plantilla'}):\n"
+             + json.dumps(forma, ensure_ascii=False, indent=1)
+             + "\n\nNo copies el esquema: tu respuesta no lleva 'type', 'properties', 'required' ni 'title'."
+             "\nTipos exactos (JSON Schema, solo referencia):\n" + json.dumps(inline_schema(schema), ensure_ascii=False))
+    return Section("Formato de salida", texto, 0)
+
+
+EJEMPLO_ARTE = {
+    "personajes": [{"id": "mira", "color": "#ff9e9e", "base_tags": "1girl, silver hair, long hair, blue eyes",
+                    "traje": "casual", "traje_tags": "white sweater, red scarf, long skirt",
+                    "expresiones": [{"id": "neutral", "tags": "closed mouth"}, {"id": "feliz", "tags": "smile"},
+                                    {"id": "triste", "tags": "sad, tears"}]}],
+    "lugares": [{"id": "muelle", "tags": "wooden pier, sea, sunset, no humans"}],
+    "cgs": [{"id": "abrazo", "personajes": ["mira"], "tags": "hug, night, lighthouse, emotional"}]}
+
+EJEMPLO_ESCENA = {"label": "ch1_muelle", "beats": [
+    {"scene": "muelle", "transition": "fade"},
+    {"show": "mira", "expr": "feliz", "at": "right"},
+    {"say": "mira", "text": "¡Llegas tarde!"},
+    {"say": "narrator", "text": "El viento huele a sal."},
+    {"menu": [{"text": "Disculparse", "add": {"afinidad_mira": 1}}, {"text": "Encogerse de hombros"}]}]}
+
+
 def pyd_errors(e: ValidationError, limit: int = 8) -> list[str]:
     out = []
     for err in e.errors()[:limit]:
@@ -267,7 +339,7 @@ class Agentes:
         text = ""
         try:
             text = self.llm(role, built.prompt, inline_schema(schema), meta)
-            data = extract_json(text)
+            data = desenvolver(extract_json(text), schema)
             if isinstance(data, dict) and "bloqueado" in data and len(data) <= 2:
                 b = Blocked.model_validate(data)
                 raise AgentBlocked(b.bloqueado, b.necesito)
@@ -341,7 +413,7 @@ class Agentes:
             f"cada una cabe en {enc['capitulos']} capítulos cortos (10-15 minutos de lectura cada uno)",
             "premisa concreta en 2-3 frases: protagonista, conflicto y gancho",
             "todo en español"], nxt="el autor elige una y el Director General escribe la biblia", errors=errors)
-        secs = [Section("Tarea", card.render(), 0), Section("Formato de salida (JSON Schema)", json.dumps(schema), 0),
+        secs = [Section("Tarea", card.render(), 0), seccion_formato(schema),
                 Section("Encargo", f"Idea del autor: {enc.get('idea') or '(libre)'}\n"
                                    f"Capítulos: {enc['capitulos']}\n{self._showcase_text()}", 0),
                 Section("Gustos del autor", self._gustos(), 2)]
@@ -382,7 +454,7 @@ class Agentes:
             "mundo descrito en 3-5 frases concretas", "todo en español"],
             previous="el autor eligió esta idea", nxt="el Director de Historia hará la estructura por capítulos "
             "y el Director de Imagen diseñará a los personajes", errors=errors)
-        secs = [Section("Tarea", card.render(), 0), Section("Formato de salida (JSON Schema)", json.dumps(schema), 0),
+        secs = [Section("Tarea", card.render(), 0), seccion_formato(schema),
                 Section("Idea elegida", json.dumps(theme, ensure_ascii=False, indent=1), 0),
                 Section("Nota del autor sobre la idea", nota, 0),
                 Section("Encargo", self._showcase_text(), 1), Section("Gustos del autor", self._gustos(), 2)]
@@ -423,7 +495,7 @@ class Agentes:
             "el último capítulo cierra la historia con los finales de la biblia"],
             previous="el Director General escribió la biblia", nxt="el autor la aprueba y los Coders escriben "
             "cada escena por separado, solo con tu resumen", errors=errors)
-        secs = [Section("Tarea", card.render(), 0), Section("Formato de salida (JSON Schema)", json.dumps(schema), 0),
+        secs = [Section("Tarea", card.render(), 0), seccion_formato(schema),
                 Section("Biblia", extra.model_dump_json(indent=1), 0),
                 Section("Encargo", self._showcase_text(), 1), Section("Gustos del autor", self._gustos(), 2)]
         data = self.ask("estructura", "Director de Historia", card, secs, schema)
@@ -473,7 +545,7 @@ class Agentes:
             previous="el autor aprobó la estructura", nxt="los Artistas generan las imágenes y los Coders solo "
             "podrán usar estos ids", errors=errors)
         plan = "\n".join(f"{s.label}: {s.summary}" for c in outline.chapters for s in c.scenes)
-        secs = [Section("Tarea", card.render(), 0), Section("Formato de salida (JSON Schema)", json.dumps(schema), 0),
+        secs = [Section("Tarea", card.render(), 0), seccion_formato(schema, EJEMPLO_ARTE),
                 Section("Personajes de la biblia", "\n".join(
                     f"- {p.id} ({p.nombre}): {p.descripcion}\n  {pies_ayuda(p.pies, p.especie)}"
                     for p in extra.personajes), 0),
@@ -543,7 +615,7 @@ class Agentes:
             "todas las ramas", errors=errors)
         sections = coder_scene_sections(project, memory, och, label, card, catalog_for_prompt(project.catalog),
                                         written)
-        sections[1] = Section("Formato de salida (JSON Schema)", json.dumps(SCENE_SCHEMA), 0)
+        sections[1] = seccion_formato(SCENE_SCHEMA, EJEMPLO_ESCENA)
         # El reparto es pequeño: el Coder ve siempre a todos (el resumen no siempre nombra a la protagonista).
         from .context import _cast_text
         cast_full, cast_short = _cast_text(project, set(), memory)
@@ -632,7 +704,7 @@ class Agentes:
             previous="el autor aprobó el capítulo", nxt="los Coders del siguiente capítulo solo verán esta memoria",
             errors=errors)
         text = "\n".join(lines)
-        secs = [Section("Tarea", card.render(), 0), Section("Formato de salida (JSON Schema)", json.dumps(schema), 0),
+        secs = [Section("Tarea", card.render(), 0), seccion_formato(schema),
                 Section("Texto del capítulo", text, 1, short="\n".join(lines[:40] + ["[...]"] + lines[-40:])),
                 Section("Memoria actual", memory.model_dump_json(exclude={"chapters"}), 2,
                         short=memory.global_synopsis),
