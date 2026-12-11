@@ -42,9 +42,10 @@ def main(argv: list[str] | None = None) -> int:
     pn.add_argument("--forzar", action="store_true", help="borra lo generado y empieza de cero")
     pc = sub.add_parser("correr", help="corre la fábrica de punta a punta (retoma si se paró)")
     pc.add_argument("project", help="carpeta de la novela")
+    pc.add_argument("--esperar", action="store_true",
+                    help="no preguntar en la terminal: esperar las respuestas del panel, Telegram o `factory aprobar`"
+                         " (se puede combinar con --semi o --auto)")
     modo = pc.add_mutually_exclusive_group()
-    modo.add_argument("--esperar", action="store_true",
-                      help="no preguntar en la terminal: esperar las aprobaciones de Telegram o de `factory aprobar`")
     modo.add_argument("--auto", action="store_true", help="aprobar todo solo (prueba sin supervisión)")
     modo.add_argument("--semi", action="store_true",
                       help="semiautónomo: tú eliges la idea del Scout y el resto se aprueba solo")
@@ -56,6 +57,10 @@ def main(argv: list[str] | None = None) -> int:
         pa.add_argument("project", help="carpeta de la novela")
         pa.add_argument("paso", help="id del paso, p. ej. gate_idea")
         pa.add_argument("texto", nargs="*", help="nota (en gate_idea: número de propuesta)")
+    pp = sub.add_parser("panel", help="abre el panel web: crear novelas, elegir ideas y ver el progreso")
+    pp.add_argument("--puerto", type=int, default=8765)
+    pp.add_argument("--carpeta", default="", help="dónde guardar las novelas (por defecto <repo>/projects)")
+    pp.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
     pr = sub.add_parser("resumen", help="escribe reports/resumen_beta.md con tiempos y fallos")
     pr.add_argument("project", help="carpeta de la novela")
     args = ap.parse_args(argv)
@@ -73,8 +78,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "correr":
         from .orquestador import main_correr
-        return main_correr(Path(args.project), "esperar" if args.esperar else "auto" if args.auto
-                           else "semi" if args.semi else "terminal")
+        base = "auto" if args.auto else "semi" if args.semi else ""
+        modo = f"{base}_esperar" if base and args.esperar else base or ("esperar" if args.esperar else "terminal")
+        return main_correr(Path(args.project), modo)
     if args.cmd == "estado":
         from .pipeline import Pipeline
         p = Pipeline.load(Path(args.project) / "state" / "pipeline.json")
@@ -103,6 +109,10 @@ def main(argv: list[str] | None = None) -> int:
         send_command(Path(args.project), cmd, args.paso, text or "aprobado", source="terminal")
         print("Hecho. La fábrica lo aplica en unos segundos.")
         return 0
+    if args.cmd == "panel":
+        from .panel import run_panel
+        return run_panel(args.puerto, Path(args.carpeta).expanduser() if args.carpeta else None,
+                         abrir=not args.no_abrir)
     if args.cmd == "resumen":
         from .orquestador import escribir_resumen
         print(escribir_resumen(Path(args.project)))

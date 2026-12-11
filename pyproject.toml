@@ -14,5 +14,8 @@ factory = "factory.cli:main"
 [tool.setuptools]
 packages = ["factory"]
 
+[tool.setuptools.package-data]
+factory = ["panel.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

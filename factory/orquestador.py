@@ -91,7 +91,9 @@ class Fabrica:
         self.models = models or load_models(self.root)
         self.agentes = agentes or Agentes(self.root, self.models)
         self.backend = backend
-        self.modo = modo            # terminal | esperar | auto
+        # terminal | esperar | auto | semi, y auto_esperar / semi_esperar (el panel web: lo que
+        # no se aprueba solo se espera en el buzón en vez de preguntar en la terminal o pararse).
+        self.modo = modo
         self.out, self.inp, self.espera = out, inp, espera
         self.pp = self.root / "state" / "pipeline.json"
         self.gpu = "none"
@@ -161,7 +163,8 @@ class Fabrica:
         p.save(self.pp)
         if step.kind == "gate":
             # auto: aprueba todo solo. semi: solo te pregunta la idea (gate_idea); el resto se aprueba solo.
-            if self.modo == "auto" or (self.modo == "semi" and step.id != "gate_idea"):
+            base = self.modo.removesuffix("_esperar")
+            if base == "auto" or (base == "semi" and step.id != "gate_idea"):
                 p.answer(step.id, "1" if step.id == "gate_idea" else "aprobado (modo auto)")
                 p.save(self.pp)
                 self.log(f"{step.id}: aprobado automáticamente")
@@ -331,7 +334,7 @@ class Fabrica:
             except (OSError, ValueError, KeyError) as e:
                 self.out(f"Te espera '{step.id}' ({step.description or step.role}). (No pude mostrar el detalle: {e})")
             self.out("=" * 70)
-        if self.modo in ("auto", "semi") and step.kind != "gate":
+        if self.modo in ("auto", "semi") and step.kind != "gate":   # sin _esperar: nadie contesta
             # En modo automático no hay nadie a quien esperar: se para y lo dice.
             self.log(f"Parado: '{step.id}' necesita tu ayuda (ver arriba). Contesta con "
                      f"`pynvl -m factory aprobar {self.root} {step.id} <respuesta>` o 'saltar', y vuelve a `correr`.")

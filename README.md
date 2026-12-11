@@ -11,12 +11,29 @@ Diseño completo: documento "Fábrica local de novelas visuales: diseño v1".
 - **Orquestador** (`factory/orquestador.py`): `nueva` + `correr`, con puntos de aprobación en la terminal o en Telegram, y retoma si se para.
 - Compilador, Tester, pipeline con estado, gestión de contexto y bot de Telegram como antes.
 
-## Tu primera novela (beta de muestra)
+## Panel web (lo más fácil)
+
+```bash
+pynvl -m factory panel                 # abre http://127.0.0.1:8765 en tu navegador
+bash scripts/acceso_directo.sh         # opcional: «Fábrica de novelas» en el menú de aplicaciones
+```
+
+- **Nueva novela**: escribe tu idea (o déjala vacía), elige capítulos y cuánto quieres intervenir:
+  *Solo elijo la idea* (recomendado), *Quiero revisarlo todo* o *Sorpréndeme* (todo automático).
+- **Elegir la idea**: las 3 propuestas salen como tarjetas; "Elegir esta" (con nota opcional) o "pedir otras".
+- **Revisar** historia, personajes (con sus imágenes; "Rehacer" con rasgos nuevos) y cada capítulo (texto + "Jugarlo ahora").
+- **Progreso**: barra, etapas (Idea, Historia, Arte, Capítulo N, Final), registro en vivo, Pausa / Parar / Continuar / Jugar.
+- Si un paso falla 3 veces, el panel te muestra el error con "Reintentar con esto" o "Saltar este paso".
+
+La fábrica corre como proceso aparte (`correr --esperar [--semi|--auto]`): cerrar el navegador o el panel no la para,
+y si la arrancaste en la terminal el panel también la ve. Solo escucha en tu PC (127.0.0.1). Las novelas van a `projects/`.
+
+## Tu primera novela por terminal (beta de muestra)
 
 ```bash
 pynvl -m factory nueva  projects/beta --idea "tu idea en una frase" --capitulos 2
 pynvl -m factory correr projects/beta            # te pregunta en la terminal en cada aprobación
-pynvl -m factory correr projects/beta --esperar  # o: espera tus aprobaciones de Telegram
+pynvl -m factory correr projects/beta --esperar  # o: espera tus aprobaciones de Telegram/panel (combinable con --semi o --auto)
 pynvl -m factory correr projects/beta --semi     # o: tú eliges la idea y el resto se aprueba solo
 pynvl -m factory correr projects/beta --auto     # o: aprueba todo solo
 pynvl -m factory estado projects/beta
