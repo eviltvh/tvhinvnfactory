@@ -307,12 +307,12 @@ def seccion_formato(schema: dict, ejemplo: Any = None) -> Section:
 
 
 EJEMPLO_ARTE = {
-    "personajes": [{"id": "mira", "color": "#ff9e9e", "base_tags": "1girl, silver hair, long hair, blue eyes",
+    "personajes": [{"id": "mira", "color": "#ff9e9e", "base_tags": "1girl, adult woman, mature female, tall, slender, kemonomimi, fox ears, fox tail, silver hair, long hair, blue eyes",
                     "traje": "casual", "traje_tags": "white sweater, red scarf, long skirt",
                     "expresiones": [{"id": "neutral", "tags": "closed mouth"}, {"id": "feliz", "tags": "smile"},
                                     {"id": "triste", "tags": "sad, tears"}]}],
     "lugares": [{"id": "muelle", "tags": "wooden pier, sea, sunset, no humans"}],
-    "cgs": [{"id": "abrazo", "personajes": ["mira"], "tags": "hug, night, lighthouse, emotional"}]}
+    "cgs": [{"id": "abrazo", "personajes": ["mira"], "tags": "standing on pier, looking at sea, night, lighthouse in background, moonlight, full body, wide shot"}]}
 
 EJEMPLO_ESCENA = {"label": "ch1_muelle", "beats": [
     {"scene": "muelle", "transition": "fade"},
@@ -585,19 +585,27 @@ class Agentes:
         outline = Outline.model_validate(self._read("plan/outline.json"))
         schema = ArteOut.model_json_schema()
         ids = [p.id for p in extra.personajes]
-        card = self._card("Director de Imagen", "Diseña el arte: personajes, fondos y CGs, con tags para Illustrious XL.",
+        card = self._card("Director de Imagen", "Diseña el arte: personajes, fondos y CGs, con tags Danbooru para SDXL anime (Illustrious / NoobAI).",
                           schema, [
             f"un personaje por cada id de la biblia, con esos mismos ids: {ids}",
-            "base_tags en inglés estilo Danbooru que fijan el aspecto (p. ej. '1girl, long black hair, brown eyes, "
-            "freckles'); traje con id corto (p. ej. 'casual') y traje_tags en inglés",
-            "incluye en base_tags los tags de pies sugeridos para cada personaje (línea 'pies' del contexto)",
+            "base_tags en inglés estilo Danbooru que fijan el aspecto, en este orden: cuántos (1girl o 1boy), edad "
+            "ADULTA (adult woman / adult man, mature female / mature male), tipo de cuerpo (tall, slender, "
+            "athletic...), si es mitad animal di cuál: 'kemonomimi, cat ears, cat tail' (humano con orejas y cola) "
+            "o 'anthro, furry, cat girl, grey fur' (cuerpo y cara de animal), y luego pelo, ojos y rasgos. "
+            "Todos los personajes son adultos: nunca uses child, loli, young, petite, cute ni chibi",
+            "traje con id corto (p. ej. 'casual') y traje_tags en inglés",
+            "no pongas tags de pies, patas ni paws en base_tags: los sprites son de medio cuerpo y el juego "
+            "añade los pies aparte (la línea 'pies' del contexto solo sirve para los CGs de cuerpo entero)",
             "3 a 4 expresiones por personaje; la primera es 'neutral'; ids en español sin acentos (feliz, triste, "
             "enfadada, sorprendida...) y tags en inglés (smile, crying, angry, surprised, blush...)",
             "color en hex para el nombre (#rrggbb)",
             "lugares = SITIOS físicos (p. ej. 'salon', 'jardin', 'calle'), no escenas: varias escenas comparten "
             "lugar y el id de un lugar nunca es el label de una escena; ids en minúsculas sin acentos, tags en "
             "inglés del escenario sin personas (p. ej. 'indoors, cozy spa room, wooden floor, no humans')",
-            "1 o 2 CGs para los momentos clave, con los ids de los personajes que salen y tags en inglés",
+            "1 o 2 CGs para los momentos clave, con los ids de los personajes que salen (máximo 2) y tags en inglés "
+            "concretos en este orden: qué hace (sitting, walking, hugging...), dónde (wisteria forest, night...), "
+            "luz y plano (full body / upper body, wide shot, soft lighting). Acciones simples y claras; nada "
+            "abstracto como 'memory' o 'feelings', que el modelo no sabe dibujar. El aspecto lo añade la fábrica",
             f"en total (expresiones de todos + lugares + CGs) no más de {max_imagenes} imágenes"],
             previous="el autor aprobó la estructura", nxt="los Artistas generan las imágenes y los Coders solo "
             "podrán usar estos ids", errors=errors)

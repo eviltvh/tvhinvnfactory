@@ -47,23 +47,54 @@ temperatura = 0.6
 nota = "Para pruebas rápidas o poca VRAM."
 
 # ---------------------------------------------------------------- imagen (ComfyUI)
-# checkpoint = nombre exacto del archivo en ComfyUI/models/checkpoints
+# checkpoint = nombre del archivo en ComfyUI/models/checkpoints (si no coincide exacto, la
+#   fábrica busca uno parecido, p. ej. cualquier archivo con "noobai" en el nombre).
+# hires = segunda pasada a más resolución (1.5 = 50 % más grande; 1.0 = apagada).
+#   Da más detalle y arregla caras/manos. Tarda ~2x por imagen.
+# calidad / negativo = tags propios del modelo que se añaden a todos los prompts.
 
-[imagen.illustrious]
-checkpoint = "Illustrious-XL-v2.0.safetensors"
-workflow = "workflows/sdxl_basico.json"
-pasos = 28
+# NoobAI-XL 1.1 (versión eps): entrenado con arte anime + furry/kemono. El recomendado.
+[imagen.noobai]
+checkpoint = "NoobAI-XL-v1.1.safetensors"
+pasos = 30
 cfg = 5.5
 ancho = 832
 alto = 1216
+sampler = "euler_ancestral"
+scheduler = "normal"
+hires = 1.5
+hires_denoise = 0.4
+calidad = "masterpiece, best quality, newest, absurdres, highres, safe"
+negativo = "old, early, mid, sketch, simple shading, flat color"
 
-[imagen.illustrious_fondos]
-checkpoint = "Illustrious-XL-v2.0.safetensors"
-workflow = "workflows/sdxl_basico.json"
+[imagen.noobai_fondos]
+checkpoint = "NoobAI-XL-v1.1.safetensors"
 pasos = 30
 cfg = 5.0
 ancho = 1344
 alto = 768
+hires = 1.5
+hires_denoise = 0.4
+calidad = "masterpiece, best quality, newest, absurdres, highres, safe"
+negativo = "old, early, mid, sketch"
+
+# Illustrious XL 2.0 base: el de antes. Por si quieres comparar:
+#   pynvl -m factory modelos <novela> usar personajes illustrious   (y expresiones, fondos, cgs)
+[imagen.illustrious]
+checkpoint = "Illustrious-XL-v2.0.safetensors"
+pasos = 28
+cfg = 5.5
+ancho = 832
+alto = 1216
+hires = 1.5
+
+[imagen.illustrious_fondos]
+checkpoint = "Illustrious-XL-v2.0.safetensors"
+pasos = 30
+cfg = 5.0
+ancho = 1344
+alto = 768
+hires = 1.5
 
 # ---------------------------------------------------------------- quién usa qué
 
@@ -77,10 +108,10 @@ tester = "gptoss"
 cronista = "gemma"
 
 [roles_imagen]
-personajes = "illustrious"
-expresiones = "illustrious"
-fondos = "illustrious_fondos"
-cgs = "illustrious_fondos"
+personajes = "noobai"
+expresiones = "noobai"
+fondos = "noobai_fondos"
+cgs = "noobai_fondos"
 
 # ---------------------------------------------------------------- perfiles
 # Se aplican de golpe:  /perfil rapido

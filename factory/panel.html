@@ -303,6 +303,7 @@ function pintarCab(d){
     botones.push(`<button class="${d.carta ? "" : "pri"}" onclick="accion('continuar')">▶ Continuar</button>`);
   }
   if (d.jugable) botones.push(`<button onclick="accion('jugar')">🎮 Jugar</button>`);
+  if (!d.corriendo && d.tiene_arte) botones.push(`<button class="ghost" title="vuelve a dibujar todas las imágenes; las viejas se guardan en assets/viejo_*" onclick="if(confirm('¿Volver a dibujar todas las imágenes? Las actuales se guardan aparte.')) accion('rehacer_arte',{diseno: confirm('¿Rehacer también el diseño de los personajes (tags del Director de Imagen)? Aceptar = sí, Cancelar = solo redibujar')})">🎨 Rehacer arte</button>`);
   botones.push(`<button class="ghost" onclick="accion('carpeta')">📁 Carpeta</button>`);
   const modo = {semi:"solo eliges la idea", manual:"revisas cada etapa", auto:"todo automático"}[d.modo];
   const g = salto(d.porcentaje);

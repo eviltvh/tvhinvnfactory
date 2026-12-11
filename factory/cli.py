@@ -61,6 +61,9 @@ def main(argv: list[str] | None = None) -> int:
     pp.add_argument("--puerto", type=int, default=8765)
     pp.add_argument("--carpeta", default="", help="dónde guardar las novelas (por defecto <repo>/projects)")
     pp.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
+    pa2 = sub.add_parser("rehacer-arte", help="vuelve a dibujar todas las imágenes (las viejas se guardan aparte)")
+    pa2.add_argument("project", help="carpeta de la novela")
+    pa2.add_argument("--diseno", action="store_true", help="también rehace el diseño del Director de Imagen")
     pr = sub.add_parser("resumen", help="escribe reports/resumen_beta.md con tiempos y fallos")
     pr.add_argument("project", help="carpeta de la novela")
     args = ap.parse_args(argv)
@@ -81,6 +84,16 @@ def main(argv: list[str] | None = None) -> int:
         base = "auto" if args.auto else "semi" if args.semi else ""
         modo = f"{base}_esperar" if base and args.esperar else base or ("esperar" if args.esperar else "terminal")
         return main_correr(Path(args.project), modo)
+    if args.cmd == "rehacer-arte":
+        from .orquestador import rehacer_arte
+        from .panel import proceso_fabrica
+        if proceso_fabrica(Path(args.project)):
+            print("La fábrica está corriendo con esta novela: párala primero (botón Parar del panel o Ctrl+C).")
+            return 1
+        pasos = rehacer_arte(Path(args.project), args.diseno)
+        print(f"Listo: se rehacen {', '.join(pasos)}. Las imágenes viejas están en assets/viejo_*.\n"
+              f"Sigue con:  pynvl -m factory correr {args.project}  (o ▶ Continuar en el panel)")
+        return 0
     if args.cmd == "estado":
         from .pipeline import Pipeline
         p = Pipeline.load(Path(args.project) / "state" / "pipeline.json")

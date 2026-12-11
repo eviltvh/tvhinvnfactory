@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -26,13 +27,49 @@ from pathlib import Path
 from typing import Optional, Protocol
 
 QUALITY = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, newest"
-NEGATIVE = ("lowres, worst quality, bad quality, low quality, bad anatomy, bad hands, extra fingers, "
-            "missing fingers, jpeg artifacts, signature, watermark, username, text, logo, artist name, "
-            "multiple views, censored, blurry")
-SPRITE_TAGS = "solo, cowboy shot, standing, looking at viewer, simple background, white background"
-SPRITE_NEG = ", multiple girls, multiple boys, 2girls, 2boys, background scenery, cropped head"
+NEGATIVE = ("lowres, worst quality, bad quality, low quality, bad anatomy, bad proportions, bad hands, "
+            "extra fingers, missing fingers, extra arms, extra legs, deformed, jpeg artifacts, signature, "
+            "watermark, username, text, logo, artist name, multiple views, censored, blurry")
+# Estos modelos tiran a caras infantiles si no se les dice la edad: se fija adulto siempre.
+EDAD_NEG = ", (child, loli, shota, kid, toddler, young, aged down, chibi:1.3), petite, baby face"
+SPRITE_TAGS = ("solo, cowboy shot, standing, straight-on, front view, looking at viewer, arms at sides, "
+               "simple background, white background")
+SPRITE_NEG = (", multiple girls, multiple boys, 2girls, 2boys, background scenery, cropped head, "
+              "from below, from above, dutch angle, foreshortening, close-up, paw gloves")
 BG_TAGS = "scenery, no humans, detailed background, wide shot"
-BG_NEG = ", 1girl, 1boy, people, person, character"
+BG_NEG = ", 1girl, 1boy, people, person, character, animal, silhouette"
+CG_NEG = ", from below, dutch angle, bad perspective"
+
+_PIES = re.compile(r"\b(paw ?pads?|paws?|feet|foot|toes?|soles?|barefoot)\b", re.I)
+
+
+def tags(*parts: str) -> list[str]:
+    out, seen = [], set()
+    for part in parts:
+        for t in (part or "").split(","):
+            t = t.strip()
+            if t and t.lower() not in seen:
+                seen.add(t.lower())
+                out.append(t)
+    return out
+
+
+def sin_pies(base: str) -> str:
+    """Quita los tags de pies/patas: en un sprite de medio cuerpo no se ven, y el modelo
+    los dibuja como manos de peluche gigantes. Los pies los pone el juego (overlay)."""
+    return ", ".join(t for t in tags(base) if not _PIES.search(t))
+
+
+def adulto(base: str) -> str:
+    """Tags de edad adulta según el género que ya tenga el personaje."""
+    low = base.lower()
+    if re.search(r"\b(1boy|boy|male|man)\b", low) and not re.search(r"\b(1girl|girl|female|woman)\b", low):
+        extra = "adult, mature male, adult man, tall"
+    elif re.search(r"\b(1girl|girl|female|woman)\b", low):
+        extra = "adult, mature female, adult woman, tall"
+    else:
+        extra = "adult, mature, tall"
+    return ", ".join(tags(base, extra))
 
 
 @dataclass
@@ -48,6 +85,11 @@ class ImageJob:
     init_image: Optional[Path] = None   # para imagen -> imagen
     denoise: float = 1.0
     workflow: str = ""
+    sampler: str = "euler_ancestral"
+    scheduler: str = "normal"
+    hires: float = 1.0            # > 1: segunda pasada a más resolución (hires fix)
+    hires_denoise: float = 0.4
+    hires_steps: int = 14
 
 
 class ImageBackend(Protocol):
@@ -63,11 +105,23 @@ def build_graph(job: ImageJob, uploaded_name: Optional[str] = None) -> dict:
         "3": {"class_type": "CLIPTextEncode", "inputs": {"text": job.negative, "clip": ["1", 1]}},
         "5": {"class_type": "KSampler", "inputs": {
             "model": ["1", 0], "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0],
-            "seed": job.seed, "steps": job.steps, "cfg": job.cfg, "sampler_name": "euler_ancestral",
-            "scheduler": "normal", "denoise": job.denoise}},
+            "seed": job.seed, "steps": job.steps, "cfg": job.cfg, "sampler_name": job.sampler,
+            "scheduler": job.scheduler, "denoise": job.denoise}},
         "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
         "7": {"class_type": "SaveImage", "inputs": {"images": ["6", 0], "filename_prefix": "fabrica"}},
     }
+    if job.hires > 1.0 and not uploaded_name:
+        # Hires fix: se reescala la imagen y se repasa con denoise bajo. Añade detalle y
+        # arregla caras/manos pequeñas sin cambiar la composición.
+        g["9"] = {"class_type": "ImageScaleBy", "inputs": {"image": ["6", 0], "upscale_method": "lanczos",
+                                                           "scale_by": job.hires}}
+        g["10"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["9", 0], "vae": ["1", 2]}}
+        g["11"] = {"class_type": "KSampler", "inputs": {
+            "model": ["1", 0], "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["10", 0],
+            "seed": job.seed, "steps": job.hires_steps, "cfg": job.cfg, "sampler_name": job.sampler,
+            "scheduler": job.scheduler, "denoise": job.hires_denoise}}
+        g["12"] = {"class_type": "VAEDecode", "inputs": {"samples": ["11", 0], "vae": ["1", 2]}}
+        g["7"]["inputs"]["images"] = ["12", 0]
     if uploaded_name:
         g["8"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_name}}
         g["4"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["8", 0], "vae": ["1", 2]}}
@@ -96,6 +150,25 @@ def apply_to_workflow(wf: dict, job: ImageJob) -> dict:
     return wf
 
 
+def _norm(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", Path(name).stem.lower())
+
+
+def resolver_checkpoint(want: str, available: list[str]) -> Optional[str]:
+    if want in available:
+        return want
+    w = _norm(want)
+    exact = [a for a in available if _norm(a) == w]
+    if exact:
+        return exact[0]
+    near = [a for a in available if w and (w in _norm(a) or _norm(a) in w) and _norm(a)]
+    if len(near) == 1:
+        return near[0]
+    first = re.split(r"[^a-z0-9]+", Path(want).stem.lower())[0]
+    by_word = [a for a in available if len(first) >= 4 and first in _norm(a)]
+    return by_word[0] if len(by_word) == 1 else None
+
+
 class ComfyBackend:
     def __init__(self, models, timeout: float = 600):
         self.models = models
@@ -106,6 +179,25 @@ class ComfyBackend:
     def _ensure(self) -> None:
         from .comfyui_runtime import ensure_comfyui
         ensure_comfyui(self.models.cfg)
+
+    def checkpoints(self) -> list[str]:
+        try:
+            with urllib.request.urlopen(f"{self.host}/object_info/CheckpointLoaderSimple", timeout=30) as r:
+                return list(json.load(r)["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0])
+        except (OSError, KeyError, ValueError):
+            return []
+
+    def _resolve(self, job: ImageJob) -> None:
+        """Si el checkpoint pedido no está con ese nombre exacto, busca uno parecido
+        (p. ej. 'noobai' en otra carpeta o con otra mayúscula)."""
+        if not hasattr(self, "_ckpts"):
+            self._ckpts = self.checkpoints()
+        found = resolver_checkpoint(job.checkpoint, self._ckpts)
+        if found:
+            job.checkpoint = found
+        elif self._ckpts:
+            raise RuntimeError(f"ComfyUI no tiene el checkpoint '{job.checkpoint}'. Tiene: {', '.join(self._ckpts)}. "
+                               "Descárgalo a ComfyUI/models/checkpoints o cambia el nombre en modelos.toml")
 
     def _upload(self, path: Path) -> str:
         boundary = uuid.uuid4().hex
@@ -121,6 +213,7 @@ class ComfyBackend:
 
     def generate(self, job: ImageJob, dest: Path) -> dict:
         self._ensure()
+        self._resolve(job)
         t0 = time.time()
         wf_path = Path(job.workflow) if job.workflow else None
         if wf_path and not wf_path.is_absolute():

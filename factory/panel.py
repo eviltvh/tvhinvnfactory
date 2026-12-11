@@ -334,6 +334,7 @@ def estado(root: Path, detalle: bool = True) -> dict:
     jugable = (root / "game" / "factory_gen").is_dir()
     res.update({"etapas": list(etapas.values()), "carta": _carta(root, espera[0]) if espera else None,
                 "log": _log(root), "jugable": jugable, "ruta": str(root),
+                "tiene_arte": (root / "assets" / "manifest.json").exists(),
                 "encargo": _leer(root / "plan" / "encargo.json", {}) or {}})
     return res
 
@@ -510,6 +511,12 @@ def hacer_handler(panel: Panel):
                     threading.Thread(target=reiniciar, args=(root, modo if modo in MODOS else "semi"),
                                      daemon=True).start()
                     return self._json({"ok": True, "msg": "Reiniciando con la versión nueva…"})
+                if accion == "rehacer_arte":
+                    if proceso_fabrica(root):
+                        return self._error("Para la fábrica primero (■ Parar) y vuelve a pulsar")
+                    from .orquestador import rehacer_arte
+                    rehacer_arte(root, bool(datos.get("diseno")))
+                    return self._json({"ok": True, "msg": "Arte borrado (copia en assets/viejo_*). Pulsa ▶ Continuar"})
                 if accion == "detener":
                     return self._json({"ok": detener(root), "msg": "Parando… guarda dónde iba"})
                 if accion == "pausa":

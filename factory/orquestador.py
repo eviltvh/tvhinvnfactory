@@ -23,8 +23,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .agentes import AgentBlocked, AgentError, Agentes, ArteOut, Propuestas, outline_chapter
-from .artistas import (BG_NEG, BG_TAGS, NEGATIVE, QUALITY, SPRITE_NEG, SPRITE_TAGS, ComfyBackend, ImageJob,
-                       cut_out, new_seed)
+from .artistas import (BG_NEG, BG_TAGS, CG_NEG, EDAD_NEG, NEGATIVE, QUALITY, SPRITE_NEG, SPRITE_TAGS,
+                       ComfyBackend, ImageJob, adulto, cut_out, new_seed, sin_pies, tags)
 from .compiler import bg_image, cg_image, char_image, compile_project, expected_images
 from .context import ContextOverflow
 from .control import apply_inbox, is_paused, send_command
@@ -442,6 +442,19 @@ def _fit(path: Path, kind: str, size: tuple[int, int]) -> None:
     img.save(path)
 
 
+def _cuenta(base: str, n: int) -> str:
+    """Tags de cuántos personajes salen (solo, 2girls, 1boy 1girl...)."""
+    if n == 0:
+        return "no humans, scenery"
+    low = base.lower()
+    g = len(re.findall(r"\b1girl\b", low))
+    b = len(re.findall(r"\b1boy\b", low))
+    if g + b != n:
+        return "solo" if n == 1 else f"{n} characters"
+    parts = ([f"{g}girl" if g == 1 else f"{g}girls"] if g else []) + ([f"{b}boy" if b == 1 else f"{b}boys"] if b else [])
+    return ", ".join(parts + (["solo"] if n == 1 else []))
+
+
 class Artistas:
     def __init__(self, fab: Fabrica):
         self.fab = fab
@@ -472,9 +485,18 @@ class Artistas:
 
     def _job(self, kind: str, prompt: str, negative: str, seed: int, init: Optional[Path] = None,
              denoise: float = 1.0) -> ImageJob:
+        """prompt y negative sin tags de calidad: los pone el perfil del modelo."""
         _, m = self.models.image_for(kind)
+        prompt = ", ".join(tags(m.calidad or QUALITY, prompt))
+        negative = NEGATIVE + negative + (", " + m.negativo if m.negativo else "")
         return ImageJob(prompt=prompt, negative=negative, width=m.ancho, height=m.alto, steps=m.pasos, cfg=m.cfg,
-                        seed=seed, checkpoint=m.checkpoint, init_image=init, denoise=denoise, workflow=m.workflow)
+                        seed=seed, checkpoint=m.checkpoint, init_image=init, denoise=denoise, workflow=m.workflow,
+                        sampler=m.sampler, scheduler=m.scheduler, hires=m.hires, hires_denoise=m.hires_denoise,
+                        hires_steps=m.hires_pasos)
+
+    def _look(self, cid: str) -> str:
+        """Aspecto fijo del personaje para sprites: adulto y sin tags de pies."""
+        return adulto(sin_pies(self._tags(cid)[0]))
 
     def _gen(self, image: str, rel: str, kind: str, job: ImageJob) -> Path:
         dest = self.root / "game" / rel
@@ -522,9 +544,9 @@ class Artistas:
             image, rel = self._neutral_rel(c.id)
             if self._done(image) and not (rehacer and (solo is None or solo == c.id)):
                 continue
-            base, traje, exprs = self._tags(c.id)
-            prompt = ", ".join(x for x in [QUALITY, base, traje, exprs.get(c.default_expr, ""), extra, SPRITE_TAGS] if x)
-            self._gen(image, rel, "char", self._job("personajes", prompt, NEGATIVE + SPRITE_NEG, new_seed()))
+            _, traje, exprs = self._tags(c.id)
+            prompt = ", ".join(tags(self._look(c.id), traje, exprs.get(c.default_expr, ""), extra, SPRITE_TAGS))
+            self._gen(image, rel, "char", self._job("personajes", prompt, EDAD_NEG + SPRITE_NEG, new_seed()))
             # Si cambia la referencia, las expresiones viejas ya no valen.
             self.man.assets = [a for a in self.man.assets
                                if not (a.image.startswith(f"{c.id} ") and a.image != image)]
@@ -537,28 +559,63 @@ class Artistas:
                 self.referencias("", False)
             raw0 = self.root / "assets" / "raw" / Path(rel0).name
             ref = next(a for a in self.man.assets if a.image == image0)
-            base, traje, exprs = self._tags(c.id)
+            _, traje, exprs = self._tags(c.id)
+            base = self._look(c.id)
             for o in c.outfits:
                 for e in c.expressions:
                     image = char_image(c.id, o, e)
                     if self._done(image):
                         continue
-                    prompt = ", ".join(x for x in [QUALITY, base, traje, exprs.get(e, e), SPRITE_TAGS] if x)
+                    prompt = ", ".join(tags(base, traje, exprs.get(e, e), SPRITE_TAGS))
                     self._gen(image, f"images/chars/{c.id}/{c.id}_{o}_{e}.png", "char",
-                              self._job("expresiones", prompt, NEGATIVE + SPRITE_NEG, ref.seed or new_seed(),
+                              self._job("expresiones", prompt, EDAD_NEG + SPRITE_NEG, ref.seed or new_seed(),
                                         init=raw0 if raw0.exists() else None, denoise=0.55 if raw0.exists() else 1.0))
         for loc in self.art.locations:
             image = bg_image(loc.id)
             if not self._done(image):
-                prompt = ", ".join([QUALITY, loc.prompt, BG_TAGS])
+                prompt = ", ".join(tags(loc.prompt, BG_TAGS))
                 self._gen(image, f"images/bg/bg_{loc.id}.png", "bg",
-                          self._job("fondos", prompt, NEGATIVE + BG_NEG, new_seed()))
+                          self._job("fondos", prompt, BG_NEG, new_seed()))
         for cg in self.art.cgs:
             image = cg_image(cg.id)
             if not self._done(image):
-                looks = ", ".join(self._tags(cid)[0] for cid in cg.chars if self.art.character(cid))
-                prompt = ", ".join(x for x in [QUALITY, cg.prompt, looks] if x)
-                self._gen(image, f"images/cg/cg_{cg.id}.png", "cg", self._job("cgs", prompt, NEGATIVE, new_seed()))
+                chars = [cid for cid in cg.chars if self.art.character(cid)]
+                cuenta = _cuenta(" ".join(self._tags(cid)[0] for cid in chars), len(chars))
+                looks = [adulto(self._tags(cid)[0]) for cid in chars]
+                # Orden que entienden estos modelos: cuántos, la acción/lugar, y luego el aspecto.
+                prompt = ", ".join(tags(cuenta, cg.prompt, *looks))
+                self._gen(image, f"images/cg/cg_{cg.id}.png", "cg",
+                          self._job("cgs", prompt, (EDAD_NEG if chars else "") + CG_NEG, new_seed()))
+
+
+# ------------------------------------------------------------------ rehacer el arte
+
+ARTE_PASOS = ("hojas_referencia", "gate_aspecto", "arte", "arte_pendiente", "build_final")
+
+
+def rehacer_arte(root: Path, diseno: bool = False) -> list[str]:
+    """Vuelve a dibujar todas las imágenes (p. ej. tras cambiar de checkpoint o de prompts).
+    Las viejas no se borran: se mueven a assets/viejo_<fecha>/. Con diseno=True también
+    se rehace el diseño del Director de Imagen (art_spec)."""
+    root = Path(root)
+    pp = root / "state" / "pipeline.json"
+    p = Pipeline.load(pp)
+    ids = (("art_spec", "presupuesto") if diseno else ()) + ARTE_PASOS
+    hechos = []
+    for s in p.steps:
+        if s.id in ids and s.status != "skipped":
+            s.status, s.attempts, s.errors = "pending", 0, []
+            s.question = ""
+            hechos.append(s.id)
+    viejo = root / "assets" / f"viejo_{time.strftime('%Y%m%d_%H%M%S')}"
+    for rel in ("assets/manifest.json", "assets/raw", "game/images/chars", "game/images/bg", "game/images/cg"):
+        src = root / rel
+        if src.exists():
+            dst = viejo / rel.replace("/", "_")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(dst))
+    p.save(pp)
+    return hechos
 
 
 # ------------------------------------------------------------------ informe de la beta

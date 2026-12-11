@@ -282,7 +282,7 @@ def test_director_de_imagen_copia_el_esquema(tmp_path, monkeypatch):
     def llm(role, prompt, schema, meta):
         if role == "Director de Imagen":
             veces["n"] += 1
-            assert "No copies el esquema" in prompt and '"base_tags": "1girl, silver hair' in prompt
+            assert "No copies el esquema" in prompt and '"base_tags": "1girl, adult woman' in prompt
             if veces["n"] == 1:
                 meta.update({"modelo": "falso"})
                 return json.dumps(ArteOut.model_json_schema())
@@ -331,3 +331,33 @@ def test_gptoss_cortado_no_usa_el_razonamiento(monkeypatch):
     assert llm.chat(m, "Coder", "hola", schema={"type": "object"}, meta=meta) == ""
     assert meta["cortado"] and enviado["think"] == "low" and "format" not in enviado
     assert m.llm_for("Director de Imagen")[0] == "gemma"
+
+
+def test_arte_adulto_sin_pies_y_hires():
+    from factory.artistas import adulto, resolver_checkpoint, sin_pies
+    b = sin_pies("1girl, cat ears, paw pads, animal paws, cat paws, grey hair")
+    assert "paw" not in b and "cat ears" in b and "grey hair" in b
+    assert "mature female" in adulto("1girl, grey hair") and "mature male" in adulto("1boy")
+    job = ImageJob("p", "n", 832, 1216, 28, 5.5, 1, "x.safetensors", hires=1.5)
+    g = build_graph(job)
+    assert g["9"]["inputs"]["scale_by"] == 1.5 and g["7"]["inputs"]["images"] == ["12", 0]
+    assert g["11"]["inputs"]["denoise"] == 0.4
+    g2 = build_graph(ImageJob("p", "n", 832, 1216, 28, 5.5, 1, "x", init_image=Path("a.png"), hires=1.5), "s.png")
+    assert "9" not in g2 and g2["7"]["inputs"]["images"] == ["6", 0]
+    disp = ["Illustrious-XL-v2.0.safetensors", "noobai/NoobAI-XL-v1.1.safetensors"]
+    assert resolver_checkpoint("NoobAI-XL-v1.1.safetensors", disp) == disp[1]
+    assert resolver_checkpoint("noobai.safetensors", ["noobaiXLNAIXL_epsilonPred11Version.safetensors"])
+    assert resolver_checkpoint("otro.safetensors", disp) is None
+
+
+def test_rehacer_arte(tmp_path):
+    from factory.orquestador import rehacer_arte
+    root, fab, out = make(tmp_path, fake_llm())
+    assert fab.correr() == 0
+    assert (root / "assets" / "manifest.json").exists()
+    pasos = rehacer_arte(root)
+    assert "hojas_referencia" in pasos and "art_spec" not in pasos
+    assert not (root / "assets" / "manifest.json").exists()
+    assert list((root / "assets").glob("viejo_*/assets_manifest.json"))
+    p = Pipeline.load(root / "state" / "pipeline.json")
+    assert p.get("arte").status == "pending"

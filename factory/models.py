@@ -63,6 +63,13 @@ class ImageModel(BaseModel):
     cfg: float = 5.5
     ancho: int = 832
     alto: int = 1216
+    sampler: str = "euler_ancestral"
+    scheduler: str = "normal"
+    hires: float = 1.5                # segunda pasada a 1.5x (1.0 = apagada)
+    hires_denoise: float = 0.4
+    hires_pasos: int = 14
+    calidad: str = ""                 # tags de calidad propios del modelo ("" = los de siempre)
+    negativo: str = ""                # negativos extra propios del modelo
     nota: str = ""
 
 
@@ -202,9 +209,11 @@ class Models:
             with urllib.request.urlopen(url, timeout=timeout) as r:
                 info = json.load(r)
             ckpts = set(info["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0])
+            from .artistas import resolver_checkpoint
             for c in sorted(used_ckpt):
-                if c not in ckpts:
-                    problems.append(f"ComfyUI no tiene el checkpoint '{c}' en models/checkpoints")
+                if not resolver_checkpoint(c, sorted(ckpts)):
+                    problems.append(f"ComfyUI no tiene el checkpoint '{c}' en models/checkpoints"
+                                    + (" (descarga NoobAI-XL 1.1 eps, mira ACTUALIZAR-v9.md)" if "noob" in c.lower() else ""))
         except (OSError, KeyError, ValueError) as e:
             problems.append(f"no se pudo consultar ComfyUI en {self.cfg.comfyui_host} ({e})")
         return problems
