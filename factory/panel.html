@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fábrica de novelas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+/* Savanct Gardem sobre SNCTVM.
+   Dato que manda: el progreso de cada novela. Hace crecer su título (a saltos de 10 %) y el área amarilla.
+   Ruptura (una sola): el título de la novela es gigante y la caja lo corta por abajo.
+   Amarillo = savia: solo lo que está vivo (trabajando, te espera, la acción principal, el progreso). */
+:root{--y:#E8FF00;--bg:#000;--fg:#f2f2ea;--mu:#8a8a80;--line:#2e2e2a;
+  --serif:"EB Garamond",Garamond,Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;border-radius:0!important;box-shadow:none!important;transition:none!important}
+html,body{margin:0;background:var(--bg);color:var(--fg)}
+body{font:14px/1.55 var(--mono)}
+a{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
+a:hover{color:var(--y)}
+::selection{background:var(--y);color:#000}
+header{display:flex;align-items:stretch;border-bottom:1px solid var(--fg);position:sticky;top:0;background:#000;z-index:5}
+header h1{margin:0;padding:12px 20px;font:700 13px var(--mono);letter-spacing:.14em;text-transform:uppercase;cursor:pointer;border-right:1px solid var(--line);display:flex;align-items:center;gap:12px}
+header h1 i{font:italic 400 22px var(--serif);letter-spacing:0;text-transform:none}
+header .sp{flex:1;display:flex;align-items:center;padding:0 20px;color:var(--mu);font-size:12px}
+header button{border:0;border-left:1px solid var(--fg)}
+main{max-width:1160px;margin:0 auto;padding:28px 22px 90px}
+button{font:700 13px var(--mono);letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--fg);padding:11px 16px;cursor:pointer;background:#000;color:var(--fg)}
+button:hover{background:var(--fg);color:#000}
+button.pri{background:var(--y);border-color:var(--y);color:#000}
+button.pri:hover{background:#000;color:var(--y)}
+button.big{padding:15px 24px;font-size:14px}
+button.ghost{border-color:var(--line)}
+button.bad:hover{background:#000;color:var(--fg);border-style:dashed}
+button:disabled{opacity:.4;cursor:default}
+input,textarea,select{font:15px var(--mono);color:var(--fg);background:#000;border:1px solid var(--line);padding:11px 12px;width:100%}
+textarea{min-height:84px;resize:vertical}
+input:focus,textarea:focus{outline:0;border-color:var(--y)}
+label{display:block;font:700 12px var(--mono);letter-spacing:.1em;text-transform:uppercase;margin:22px 0 8px}
+.hint{color:var(--mu);font-weight:400;letter-spacing:0;text-transform:none}
+.card{background:#000;border:1px solid var(--fg);padding:22px}
+.row{display:flex;gap:0;flex-wrap:wrap;align-items:stretch}
+.row>button+button{border-left:0}
+.muted{color:var(--mu)}
+h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.01em}
+h2{font-size:34px;line-height:1.05;margin:0 0 10px}
+h3{font-size:24px;line-height:1.1;margin:0}
+.bar{height:12px;border:1px solid var(--fg);background:#000}
+.bar>i{display:block;height:100%;background:var(--y)}
+.badge{display:inline-block;font:700 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line);color:var(--mu);white-space:nowrap}
+.badge.te_espera,.badge.trabajando{background:var(--y);color:#000;border-color:var(--y)}
+.badge.terminada{border-color:var(--fg);color:var(--fg)}
+.badge.pausa{border-style:dashed}
+.badge .dot{display:none}
+.trabajando .dot{animation:none}
+/* retícula de novelas: una tabla */
+.tabla{border-top:1px solid var(--fg)}
+.fila{display:grid;grid-template-columns:130px 1fr 220px;border-bottom:1px solid var(--fg);cursor:pointer;min-height:76px}
+.fila>div{padding:14px 16px;border-right:1px solid var(--line);overflow:hidden}
+.fila>div:last-child{border-right:0;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.fila:hover{background:#0d0d0b}
+.fila:hover .tit{color:var(--y)}
+.tit{font:400 var(--fs,28px)/.92 var(--serif);letter-spacing:-.02em;margin:0;word-break:break-word}
+.fila .frase{font-size:12px;color:var(--mu);margin-top:6px}
+.cab-tabla{display:grid;grid-template-columns:130px 1fr 220px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.cab-tabla>div{padding:6px 16px}
+.empty{padding:70px 24px}
+.empty .gig{font:400 clamp(60px,11vw,150px)/.85 var(--serif);letter-spacing:-.04em;margin:0 0 26px}
+/* nueva */
+.modos{display:grid;border-top:1px solid var(--line)}
+.modo{display:flex;gap:14px;align-items:flex-start;padding:14px;border:1px solid var(--line);border-top:0;cursor:pointer;margin:0!important;text-transform:none!important;letter-spacing:0!important;font:400 14px var(--mono)!important}
+.modo input{width:auto;margin-top:4px;accent-color:#E8FF00}
+.modo.sel{border-color:var(--y);border-top:1px solid var(--y);margin-top:-1px!important}
+.modo b{display:block;font:400 22px/1.2 var(--serif);margin-bottom:2px}
+.stepper{display:flex;align-items:center}
+.stepper button{width:48px;height:48px;padding:0;font-size:20px}
+.stepper span#caps{font:400 44px/1 var(--serif);min-width:80px;text-align:center}
+.stepper .hint{margin-left:16px}
+/* una novela */
+.savia{position:fixed;left:0;bottom:0;width:10px;background:var(--y);z-index:4}
+.cab{border:1px solid var(--fg)}
+.cab .top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.cab .top .estado{padding:10px 16px;display:flex;gap:12px;align-items:center}
+.cab .top .row button{border-top:0;border-bottom:0;border-right:0}
+.gigante{height:var(--h,150px);overflow:hidden;border-bottom:1px solid var(--line);padding:0 16px;display:flex;align-items:flex-end}
+.gigante h2{font:400 var(--gfs,120px)/.78 var(--serif);letter-spacing:-.045em;margin:0;white-space:nowrap;transform:translateY(22%)}
+.cab .datos{display:grid;grid-template-columns:1fr auto;gap:0}
+.cab .datos>div{padding:12px 16px}
+.frase{font:400 22px/1.25 var(--serif);margin:0}
+.pct{font:400 54px/1 var(--serif);color:var(--y);border-left:1px solid var(--line);min-width:130px;text-align:right}
+.cab .barra{padding:0 16px 14px}
+.etapas{border:1px solid var(--fg);border-bottom:0;margin:26px 0 0}
+.etapa{display:grid;grid-template-columns:1fr 90px 130px;border-bottom:1px solid var(--fg);cursor:pointer}
+.etapa>*{padding:10px 16px;border-right:1px solid var(--line)}
+.etapa>*:last-child{border-right:0}
+.etapa b{font:400 20px/1.2 var(--serif)}
+.etapa small{font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:.1em;display:flex;align-items:center}
+.etapa.hecho b::after{content:" ✓";font:12px var(--mono);color:var(--mu)}
+.etapa.trabajando{box-shadow:inset 10px 0 0 var(--y)!important}
+.etapa.trabajando small:last-child,.etapa.te.espera small:last-child{background:var(--y);color:#000}
+.etapa.te.espera b{color:var(--y)}
+.pasos{margin:0;padding:0;list-style:none;border:1px solid var(--fg);border-top:0}
+.pasos li{display:grid;grid-template-columns:40px 1fr 120px;border-bottom:1px solid var(--line);font-size:13px}
+.pasos li>span{padding:7px 12px}
+.pasos li .n{color:var(--mu);border-right:1px solid var(--line)}
+.pasos li .e{color:var(--mu);text-align:right;text-transform:uppercase;font-size:11px;letter-spacing:.08em}
+.pasos li.trabajando .e,.pasos li.te.espera .e{color:var(--y)}
+/* la maleza: los fallos brotan donde ocurrieron */
+.maleza{display:block;margin-top:6px;padding:6px 8px;border:1px dashed var(--fg);color:var(--fg);font-size:12px}
+.maleza::before{content:"✳ FALLO · ";font-weight:700}
+.carta{border:2px solid var(--y);margin:26px 0 0}
+.carta>h2:first-child{color:var(--y)}
+.carta .eyebrow{font:700 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;background:var(--y);color:#000;display:inline-block;padding:3px 8px;margin-bottom:14px}
+.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));border-left:1px solid var(--fg);border-top:1px solid var(--fg);margin:18px 0}
+.idea{display:flex;flex-direction:column;gap:10px;border-right:1px solid var(--fg);border-bottom:1px solid var(--fg);padding:16px}
+.idea h3{font-size:30px}
+.idea p{margin:0;flex:1;font:400 18px/1.35 var(--serif)}
+.idea .num{font:400 64px/.8 var(--serif);color:var(--y)}
+.chars{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));border-left:1px solid var(--fg);border-top:1px solid var(--fg);margin:16px 0}
+.char{border-right:1px solid var(--fg);border-bottom:1px solid var(--fg);padding:10px}
+.char b{display:block;font:400 24px var(--serif);margin:6px 0}
+.char img{width:100%;height:280px;object-fit:contain;background:#111;cursor:zoom-in;display:block}
+.char .mini{display:flex;gap:2px;overflow-x:auto;margin-top:4px}
+.char .mini img{width:44px;height:60px;flex:none}
+.char button{width:100%;margin-top:6px}
+.cap{border:1px solid var(--line);border-top:0;padding:12px 16px}
+.cap:first-of-type{border-top:1px solid var(--line)}
+.cap b{font:400 22px var(--serif)}
+.cap ol{margin:6px 0 0;padding-left:22px}
+.dialogo{max-height:320px;overflow:auto;border:1px solid var(--line);padding:12px 16px;margin:12px 0;font:400 18px/1.45 var(--serif)}
+.dialogo p{margin:3px 0}
+.dialogo b{font:700 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+details{margin-top:26px;border-top:1px solid var(--fg)}
+summary{cursor:pointer;padding:10px 0;font:700 12px var(--mono);letter-spacing:.14em;text-transform:uppercase}
+.log{border:1px solid var(--line);max-height:360px;overflow:auto;font-size:12px;counter-reset:l}
+.log div{display:grid;grid-template-columns:52px 1fr;border-bottom:1px solid #151513}
+.log div::before{counter-increment:l;content:counter(l,decimal-leading-zero);color:#55554e;padding:3px 8px;border-right:1px solid #151513;text-align:right}
+.log div span{padding:3px 10px;white-space:pre-wrap;word-break:break-word}
+.log div.mal span{border-left:3px solid var(--fg)}
+.log div:last-child span{color:var(--y)}
+.toast{position:fixed;left:0;right:0;bottom:0;background:var(--y);color:#000;padding:14px 22px;font:700 13px var(--mono);z-index:20;letter-spacing:.04em}
+.toast.bad{background:#000;color:var(--fg);border-top:1px dashed var(--fg)}
+.zoom{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;z-index:30;cursor:zoom-out}
+.zoom img{max-width:94vw;max-height:94vh}
+.viejo{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2px solid var(--y);padding:10px 16px;color:var(--y);flex-wrap:wrap}
+.cambios{display:none;margin-top:12px}
+.cambios.on{display:block}
+.tag{display:inline-block;font:400 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);padding:1px 7px;margin:0 4px 4px 0;color:var(--mu)}
+.acciones{margin-top:16px}
+@media (max-width:700px){
+  .fila,.cab-tabla{grid-template-columns:1fr}
+  .cab-tabla{display:none}
+  .fila>div{border-right:0}
+  .etapa{grid-template-columns:1fr 70px}
+  .etapa small:last-child{display:none}
+  .gigante h2{font-size:min(var(--gfs,120px),22vw)}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 onclick="ir('')">SNCTVM <i>Fábrica de novelas</i></h1>
+  <span class="sp" id="pulso"></span>
+  <button class="pri" onclick="ir('nueva')">+ Nueva novela</button>
+</header>
+<div class="savia" id="savia" style="height:0"></div>
+<main id="app"></main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let vista = "", actual = null, timer = null, cartaKey = "", modos = {}, ultimo = null;
+
+async function api(url, datos){
+  const op = datos === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-Panel":"1"}, body:JSON.stringify(datos)};
+  const r = await fetch(url, op);
+  const j = await r.json().catch(() => ({error:"respuesta rara del panel"}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function aviso(msg, malo){
+  const t = document.createElement("div");
+  t.className = "toast" + (malo ? " bad" : ""); t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), malo ? 6000 : 3000);
+}
+function ir(v){ location.hash = v; }
+const hora = () => new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+const salto = pct => Math.floor((pct || 0) / 10) * 10;          // crece a pasos, como planta en time-lapse
+const tamTitulo = pct => 22 + salto(pct) * 0.42;                // 22 px vacía, 64 px terminada
+window.addEventListener("hashchange", ruta);
+
+function ruta(){
+  clearInterval(timer); cartaKey = ""; ultimo = null;
+  const h = decodeURIComponent(location.hash.slice(1));
+  vista = h;
+  if (h === "nueva") return pintarNueva();
+  if (h.startsWith("n/")) { actual = h.slice(2); refrescar(); timer = setInterval(refrescar, 2500); return; }
+  $("#savia").style.height = "0";
+  pintarInicio(); timer = setInterval(pintarInicio, 4000);
+}
+
+/* ---------------- inicio ---------------- */
+async function pintarInicio(){
+  let d;
+  try { d = await api("/api/novelas"); } catch(e){ $("#app").innerHTML = `<div class="card">No puedo hablar con el panel: ${esc(e.message)}</div>`; return; }
+  modos = d.modos;
+  if (!d.novelas.length){
+    $("#app").innerHTML = `<div class="empty"><p class="gig">Aquí no ha crecido nada.</p>
+      <p class="muted">Escribe una idea (o déjala en blanco), elige cuántos capítulos y la fábrica se pone a trabajar.</p>
+      <p><button class="pri big" onclick="ir('nueva')">Crear mi primera novela</button></p></div>`;
+    $("#pulso").textContent = "0 novelas";
+    return;
+  }
+  const espera = d.novelas.filter(n => n.situacion === "te_espera").length;
+  const vivas = d.novelas.filter(n => n.situacion === "trabajando").length;
+  document.title = (espera ? `(${espera}) ` : "") + "Fábrica de novelas";
+  $("#pulso").textContent = `${d.novelas.length} novelas · ${vivas} trabajando · ${espera} te esperan · ${hora()}`;
+  $("#app").innerHTML = `<div class="cab-tabla"><div>estado</div><div>novela (crece con su progreso)</div><div>progreso</div></div><div class="tabla">` + d.novelas.map(n => `
+    <div class="fila" onclick="ir('n/${esc(n.nombre)}')">
+      <div>${badge(n)}</div>
+      <div><p class="tit" style="--fs:${tamTitulo(n.porcentaje)}px">${esc(n.titulo)}</p><div class="frase">${esc(n.frase)}</div></div>
+      <div><div class="bar"><i style="width:${salto(n.porcentaje)}%"></i></div><span class="muted">${n.porcentaje}% · ${esc(n.nombre)}/</span></div>
+    </div>`).join("") + `</div>`;
+}
+function badge(n){
+  const t = {te_espera:"te espera", trabajando:"trabajando", terminada:"terminada", pausa:"en pausa", parada:"parada"}[n.situacion] || n.situacion;
+  return `<span class="badge ${n.situacion}"><span class="dot"></span>${t}</span>`;
+}
+
+/* ---------------- nueva ---------------- */
+async function pintarNueva(){
+  if (!Object.keys(modos).length){ try { modos = (await api("/api/novelas")).modos; } catch(e){} }
+  const titulos = {semi:"Solo elijo la idea", manual:"Quiero revisarlo todo", auto:"Sorpréndeme"};
+  $("#app").innerHTML = `<div class="card" style="max-width:760px;margin:0 auto">
+    <h2 style="font-size:64px;margin:0 0 4px">Nueva novela</h2><p class="muted" style="margin:0">Una semilla: idea, tamaño y cuánto quieres podar.</p>
+    <label>Tu idea <span class="hint">— una frase basta. Si la dejas vacía, la fábrica propone libremente.</span></label>
+    <textarea id="idea" placeholder="Ej.: una bruja aprendiz abre una cafetería en un pueblo donde nadie puede dormir"></textarea>
+    <label>¿Cuántos capítulos?</label>
+    <div class="stepper"><button onclick="caps(-1)">−</button><span id="caps">2</span><button onclick="caps(1)">+</button>
+      <span class="hint" id="capsHint" style="font-size:14px;font-weight:400;text-align:left"></span></div>
+    <label>¿Cuánto quieres intervenir?</label>
+    <div class="modos">${["semi","manual","auto"].map(k => `
+      <label class="modo ${k==="semi"?"sel":""}" style="margin:0;font-weight:400">
+        <input type="radio" name="modo" value="${k}" ${k==="semi"?"checked":""} onchange="selModo()">
+        <span><b>${titulos[k]}${k==="semi"?' <span class="tag">recomendado</span>':""}</b><span class="muted">${esc(modos[k]||"")}</span></span>
+      </label>`).join("")}</div>
+    <details><summary>Opciones avanzadas</summary>
+      <label>Nombre de la carpeta <span class="hint">— opcional; sin espacios ni tildes</span></label>
+      <input id="nombre" placeholder="se saca de la idea">
+      <label style="font-weight:400"><input type="checkbox" id="showcase" checked style="width:auto"> Lucir la fábrica (incluye el minijuego de ejemplo y limita a ~32 imágenes)</label>
+    </details>
+    <div class="row" style="margin-top:28px;justify-content:flex-end">
+      <button class="ghost" onclick="ir('')">Cancelar</button>
+      <button class="pri big" id="crear" onclick="crear()">Crear y empezar</button>
+    </div></div>`;
+  caps(0); $("#idea").focus();
+}
+function caps(d){
+  const el = $("#caps"); const n = Math.max(1, Math.min(10, (+el.textContent) + d)); el.textContent = n;
+  $("#capsHint").textContent = n <= 2 ? "ideal para probar" : n <= 4 ? "una historia corta" : "va a tardar bastantes horas";
+}
+function selModo(){ document.querySelectorAll(".modo").forEach(m => m.classList.toggle("sel", m.querySelector("input").checked)); }
+async function crear(){
+  const b = $("#crear"); b.disabled = true; b.textContent = "Creando…";
+  try {
+    const r = await api("/api/nueva", {idea:$("#idea").value, capitulos:+$("#caps").textContent,
+      modo:document.querySelector("input[name=modo]:checked").value, nombre:$("#nombre").value.trim(),
+      showcase:$("#showcase").checked});
+    (r.avisos||[]).forEach(a => aviso(a, true));
+    aviso("¡Novela creada! La fábrica está buscando 3 ideas.");
+    ir("n/" + r.nombre);
+  } catch(e){ aviso(e.message, true); b.disabled = false; b.textContent = "Crear y empezar"; }
+}
+
+/* ---------------- una novela ---------------- */
+async function refrescar(){
+  let d;
+  try { d = await api("/api/novela/" + encodeURIComponent(actual)); }
+  catch(e){ $("#app").innerHTML = `<div class="card">No encuentro la novela «${esc(actual)}». <a href="#">Volver</a></div>`; clearInterval(timer); return; }
+  ultimo = d;
+  document.title = (d.situacion === "te_espera" ? "● Te espera · " : "") + d.titulo;
+  if (!$("#nov")) {
+    $("#app").innerHTML = `<div id="nov"><p style="margin:0 0 14px"><a href="#">← Todas las novelas</a></p>
+      <div class="cab" id="cab"></div><div id="carta"></div><div class="etapas" id="etapas"></div>
+      <details id="logBox" open><summary>Registro de la máquina</summary><div class="log" id="log"></div></details></div>`;
+  }
+  pintarCab(d); pintarEtapas(d); pintarCarta(d);
+  $("#savia").style.height = salto(d.porcentaje) + "vh";
+  $("#pulso").textContent = `${d.nombre}/ · ${d.hechos}/${d.total} pasos · ${hora()}`;
+  const log = $("#log"), abajo = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+  log.innerHTML = (d.log.length ? d.log : ["(todavía nada)"]).map(l =>
+    `<div class="${/✗|falló|error/i.test(l) ? "mal" : ""}"><span>${esc(l)}</span></div>`).join("");
+  if (abajo) log.scrollTop = log.scrollHeight;
+}
+function pintarCab(d){
+  const botones = [];
+  if (d.corriendo){
+    botones.push(d.pausa ? `<button onclick="accion('pausa',{pausar:false})">▶ Reanudar</button>`
+                         : `<button onclick="accion('pausa',{pausar:true})" title="termina el paso actual y espera">⏸ Pausa</button>`);
+    botones.push(`<button class="bad" onclick="if(confirm('¿Parar la fábrica? Guarda dónde iba y puedes continuar luego.')) accion('detener')">■ Parar</button>`);
+  } else if (d.situacion !== "terminada"){
+    // Si hay una tarjeta esperándote, la acción principal es la tarjeta (al contestar, sigue sola).
+    botones.push(`<button class="${d.carta ? "" : "pri"}" onclick="accion('continuar')">▶ Continuar</button>`);
+  }
+  if (d.jugable) botones.push(`<button onclick="accion('jugar')">🎮 Jugar</button>`);
+  botones.push(`<button class="ghost" onclick="accion('carpeta')">📁 Carpeta</button>`);
+  const modo = {semi:"solo eliges la idea", manual:"revisas cada etapa", auto:"todo automático"}[d.modo];
+  const g = salto(d.porcentaje);
+  const aviso_viejo = d.codigo_viejo ? `<div class="viejo"><span>✳ La fábrica sigue corriendo con la versión anterior del código (arrancó antes de que actualizaras). Lo que hagas ahora usa lo viejo.</span><button class="pri" onclick="accion('reiniciar')">Reiniciar con la versión nueva</button></div>`
+    : d.panel_viejo ? `<div class="viejo"><span>✳ Este panel es de la versión anterior: ciérralo (Ctrl+C donde lo abriste) y vuelve a abrirlo con <b>pynvl -m factory panel</b>.</span></div>` : "";
+  $("#cab").innerHTML = aviso_viejo + `<div class="top"><div class="estado">${badge(d)}<span class="muted">${d.hechos}/${d.total} pasos${modo ? " · " + modo : ""}</span></div><div class="row">${botones.join("")}</div></div>
+    <div class="gigante" style="--h:${70 + g * 1.1}px"><h2 style="--gfs:${60 + g * 1.4}px">${esc(d.titulo)}</h2></div>
+    <div class="datos"><div><p class="frase">${esc(d.frase)}</p>${d.encargo.idea ? `<div class="muted" style="margin-top:6px">idea: «${esc(d.encargo.idea)}»</div>` : ""}</div><div class="pct">${d.porcentaje}%</div></div>
+    <div class="barra"><div class="bar"><i style="width:${g}%"></i></div></div>`;
+}
+let etapaAbierta = null;
+function pintarEtapas(d){
+  $("#etapas").innerHTML = d.etapas.map((e, i) => {
+    const malos = e.pasos.filter(p => p.error);
+    const abierta = estaAbierta(e, i);
+    return `<div class="etapa ${e.estado}" onclick="abrirEtapa(${i})"><b>${esc(e.nombre)}${malos.length ? ` <span class="tag">✳ ${malos.length}</span>` : ""}</b><small>${e.hechos}/${e.total}</small><small>${esc(e.estado)}</small></div>` +
+      (abierta ? `<ul class="pasos">${e.pasos.map((p, k) => `
+        <li class="${p.estado}"><span class="n">${String(k + 1).padStart(2, "0")}</span><span>${esc(p.nombre)}${p.error ? `<span class="maleza">${p.intentos} intento(s): ${esc(p.error)}</span>` : ""}</span><span class="e">${esc(p.estado)}</span></li>`).join("")}</ul>` : "");
+  }).join("");
+}
+const estaAbierta = (e, i) => etapaAbierta === i || (etapaAbierta === null && (e.estado === "trabajando" || e.estado === "te espera"));
+function abrirEtapa(i){ if (!ultimo) return; etapaAbierta = estaAbierta(ultimo.etapas[i], i) ? -1 : i; pintarEtapas(ultimo); }
+
+async function accion(a, datos){
+  try { const r = await api(`/api/novela/${encodeURIComponent(actual)}/${a}`, datos || {}); if (r.msg) aviso(r.msg); }
+  catch(e){ aviso(e.message, true); }
+  setTimeout(refrescar, 400);
+}
+async function contestar(paso, acc, texto){
+  try {
+    await api(`/api/novela/${encodeURIComponent(actual)}/responder`, {paso, accion:acc, texto:texto||""});
+    aviso(acc === "cambios" ? "Pedido. La fábrica lo rehace con tu nota." : "¡Listo! La fábrica sigue.");
+    cartaKey = "enviado:" + paso; $("#carta").innerHTML = `<div class="card carta"><h2>Enviado ✓</h2><p class="muted">La fábrica lo aplica en unos segundos…</p></div>`;
+  } catch(e){ aviso(e.message, true); }
+}
+const val = id => (document.getElementById(id)?.value || "").trim();
+function toggle(id){ document.getElementById(id).classList.toggle("on"); }
+function zoom(src){ const z = document.createElement("div"); z.className = "zoom"; z.innerHTML = `<img src="${src}">`; z.onclick = () => z.remove(); document.body.appendChild(z); }
+const img = (rel) => `/archivo/${encodeURIComponent(actual)}/${rel.split("/").map(encodeURIComponent).join("/")}?t=${Date.now() >> 14}`;
+
+function bloqueCambios(paso, placeholder){
+  return `<div class="cambios" id="cb_${paso}"><textarea id="nota_c_${paso}" placeholder="${esc(placeholder)}"></textarea>
+    <div class="row" style="margin-top:8px"><button class="pri" onclick="if(val('nota_c_${paso}')) contestar('${paso}','cambios',val('nota_c_${paso}')); else aviso('Escribe qué cambiar', true)">Enviar cambios</button></div></div>`;
+}
+
+function pintarCarta(d){
+  const c = d.carta;
+  if (!c){ if (!cartaKey.startsWith("enviado")) $("#carta").innerHTML = ""; if (!cartaKey.startsWith("enviado") || d.situacion !== "te_espera") cartaKey = ""; return; }
+  const key = c.paso + "|" + JSON.stringify(c).length;
+  if (key === cartaKey || (cartaKey === "enviado:" + c.paso)) return;   // no borrar lo que estás escribiendo
+  cartaKey = key;
+  let h = "";
+  if (c.tipo === "idea"){
+    h = `<span class="eyebrow">Te espera · 1 clic</span><h2>Elige la idea</h2><p class="muted">El Scout propone ${c.ideas.length}. Elige una; si quieres, añade una nota para ajustarla.</p>
+      <div class="ideas">${c.ideas.map((t, i) => `<div class="idea">
+        <div class="num">${i+1}</div><div><span class="tag">${esc(t.genre)}</span><span class="tag">${esc(t.tone)}</span></div>
+        <h3>${esc(t.title)}</h3><p>${esc(t.premise)}</p>
+        <input id="nota_i${i}" placeholder="nota opcional (ej.: más oscuro)">
+        <button class="pri" onclick="contestar('gate_idea','aprobar','${i+1}' + (val('nota_i${i}') ? ', ' + val('nota_i${i}') : ''))">Elegir esta</button>
+      </div>`).join("")}</div>
+      <button onclick="toggle('cb_gate_idea')">Ninguna me convence: pedir otras</button>
+      ${bloqueCambios("gate_idea", "¿Qué buscas? Ej.: algo de ciencia ficción, más humor, protagonista adulta…")}`;
+  } else if (c.tipo === "estructura"){
+    h = `<span class="eyebrow">Te espera</span><h2>Revisa la historia: «${esc(c.titulo_novela)}»</h2><p>${esc(c.premisa)}</p>
+      ${c.mundo ? `<p class="muted">${esc(c.mundo)}</p>` : ""}
+      <p><b>Personajes:</b> ${c.personajes.map(p => `<span class="tag">${esc(p.nombre)} · ${esc(p.rol)}</span>`).join(" ")}</p>
+      ${c.finales.length ? `<p><b>Finales:</b> ${c.finales.map(esc).join(" · ")}</p>` : ""}
+      ${c.capitulos.map(k => `<div class="cap"><b>Capítulo ${k.number}: ${esc(k.title)}</b><div class="muted">${esc(k.summary)}</div>
+        <ol>${k.scenes.map(s => `<li>${esc(s.summary)}</li>`).join("")}</ol></div>`).join("")}
+      <div class="row" style="margin-top:14px"><button class="pri big" onclick="contestar('${c.paso}','aprobar')">Me gusta, seguir</button>
+      <button onclick="toggle('cb_${c.paso}')">Pedir cambios</button></div>
+      ${bloqueCambios(c.paso, "Ej.: que Mira tenga un secreto, menos capítulos de relleno, un final feliz…")}`;
+  } else if (c.tipo === "aspecto"){
+    h = `<span class="eyebrow">Te espera</span><h2>Revisa a los personajes</h2><p class="muted">Así se verán. Si alguno no te convence, rehazlo añadiendo rasgos (en inglés, estilo tags: <i>short hair, green eyes</i>).</p>
+      <div class="chars">${c.personajes.map(p => `<div class="char">
+        ${p.imagen ? `<img src="${img(p.imagen)}" onclick="zoom(this.src)">` : `<div class="muted" style="height:260px;display:flex;align-items:center;justify-content:center">sin imagen</div>`}
+        <b>${esc(p.nombre)}</b>
+        ${p.otras.length ? `<div class="mini">${p.otras.map(o => `<img src="${img(o)}" onclick="zoom(this.src)">`).join("")}</div>` : ""}
+        <input id="tags_${esc(p.id)}" placeholder="rasgos a añadir" style="margin-top:8px">
+        <button style="margin-top:6px;width:100%" onclick="contestar('gate_aspecto','cambios','${esc(p.id)}: tags: ' + (val('tags_${esc(p.id)}') || ''))">Rehacer</button>
+      </div>`).join("")}</div>
+      <div class="row"><button class="pri big" onclick="contestar('gate_aspecto','aprobar')">Me gustan, seguir</button>
+      <button onclick="contestar('gate_aspecto','cambios','otra')">Rehacer todos (otra semilla)</button></div>`;
+  } else if (c.tipo === "capitulo"){
+    const k = c.capitulo || {};
+    h = `<span class="eyebrow">Te espera</span><h2>Revisa el capítulo ${c.numero}${k.title ? ": " + esc(k.title) : ""}</h2>
+      <p>Pruebas: ${c.tester_ok ? '<span style="color:var(--ok)">pasan ✓</span>' : c.tester_ok === false ? '<span style="color:var(--bad)">con problemas</span>' : "sin informe"}</p>
+      ${k.scenes ? `<ol>${k.scenes.map(s => `<li>${esc(s.summary)}</li>`).join("")}</ol>` : ""}
+      ${c.texto.length ? `<div class="dialogo">${c.texto.map(l => `<p>${l.quien ? `<b>${esc(l.quien)}:</b> ` : ""}${l.quien ? esc(l.texto) : `<i>${esc(l.texto)}</i>`}</p>`).join("")}<p class="muted">…</p></div>` : ""}
+      <div class="row" style="margin-top:12px">${d.jugable ? `<button onclick="accion('jugar')">🎮 Jugarlo ahora</button>` : ""}
+      <button class="pri big" onclick="contestar('${c.paso}','aprobar')">Aprobar capítulo</button>
+      <button onclick="toggle('cb_${c.paso}')">Pedir cambios</button></div>
+      ${bloqueCambios(c.paso, "Ej.: más tensión en la escena del faro, que Lía hable menos formal…")}`;
+  } else {
+    h = `<span class="eyebrow">Te espera · atasco</span><h2>La fábrica necesita tu ayuda</h2><p class="muted">${esc(c.titulo)}</p>
+      <div class="maleza" style="white-space:pre-wrap;font-size:13px">${esc(c.pregunta || "(sin detalle)")}</div><br>`;
+    if (c.es_gate){
+      h += `<div class="row"><button class="pri" onclick="contestar('${c.paso}','aprobar')">Aprobar</button><button onclick="toggle('cb_${c.paso}')">Pedir cambios</button></div>${bloqueCambios(c.paso, "Qué cambiar")}`;
+    } else {
+      h += `<textarea id="resp" placeholder="Tu indicación para el siguiente intento (opcional)"></textarea>
+        <div class="row" style="margin-top:10px"><button class="pri" onclick="contestar('${c.paso}','responder',val('resp'))">Reintentar${" "}con esto</button>
+        <button onclick="if(confirm('¿Dar este paso por bueno y seguir?')) contestar('${c.paso}','saltar')">Saltar este paso</button></div>`;
+    }
+  }
+  $("#carta").innerHTML = `<div class="card carta">${h}</div>`;
+}
+
+ruta();
+</script>
+</body>
+</html>

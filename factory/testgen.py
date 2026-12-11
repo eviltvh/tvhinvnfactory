@@ -9,7 +9,7 @@ Con eso escribe game/tests/factory_tests.rpy:
             run Start("factory_test_ch1_e0")
             advance until screen "choice"
             click "Disculparse"
-            advance until label "ch2_inicio"
+            advance until label ch2_inicio
 
 Las funciones propias (call) se asumen exitosas: durante los tests
 `factory_testing` vale True y tus minijuegos pueden devolver True al instante.
@@ -204,6 +204,6 @@ def gen_tests(project: Project) -> tuple[str, list[str]]:
             for c in choices:
                 out.append(f'{IND * 2}advance until screen "choice"')
                 out.append(f"{IND * 2}click {rstr(c)}")
-            out.append(f'{IND * 2}advance until label "{end}"')
+            out.append(f"{IND * 2}advance until label {end}")  # sin comillas: Ren'Py 8.5 solo acepta el nombre
         out.append("")
     return "\n".join(out) + "\n", problems

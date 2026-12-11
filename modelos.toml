@@ -4,34 +4,43 @@
 #                     o en Telegram:  /usar coder qwen3
 
 ollama_host = "http://localhost:11434"
+# Ollama se arranca solo cuando la fábrica lo necesita (no hace falta `ollama serve`
+# ni el servicio de systemd) y se apaga al terminar si lo arrancó ella.
+ollama_auto = true
+ollama_parar_al_salir = true
 comfyui_host = "http://127.0.0.1:8188"
+# ComfyUI también se arranca solo cuando hace falta y se apaga al terminar.
+comfyui_dir = "~/ai/ComfyUI"
+comfyui_comando = ""          # opcional, p. ej. "~/ai/comfyui.sh"
+comfyui_auto = true
+comfyui_parar_al_salir = true
 
 # ---------------------------------------------------------------- texto (Ollama)
 # alias = { nombre en Ollama, ventana de contexto, tokens reservados para la respuesta }
 
 [llm.gemma]
-nombre = "gemma4:12b-it-qat"
+nombre = "huihui_ai/gemma-4-abliterated:12b-qat"
 num_ctx = 16384
 reserva_salida = 4096
 temperatura = 0.8
 nota = "Buena prosa y multilingüe. Directores y Cronista."
 
 [llm.gptoss]
-nombre = "gpt-oss:20b"
+nombre = "huihui_ai/gpt-oss-abliterated:20b"
 num_ctx = 32768
 reserva_salida = 6144
 temperatura = 0.4
 nota = "Rápido y fiable con JSON. Coder y Tester."
 
 [llm.qwen3]
-nombre = "qwen3:14b"
+nombre = "huihui_ai/qwen3-abliterated:14b-v2-q4_K_M"
 num_ctx = 16384
 reserva_salida = 4096
 temperatura = 0.6
 nota = "Alternativa. Muy estable en JSON."
 
 [llm.ligero]
-nombre = "qwen3:8b"
+nombre = "huihui_ai/qwen3-abliterated:8b"
 num_ctx = 8192
 reserva_salida = 2048
 temperatura = 0.6
@@ -41,7 +50,7 @@ nota = "Para pruebas rápidas o poca VRAM."
 # checkpoint = nombre exacto del archivo en ComfyUI/models/checkpoints
 
 [imagen.illustrious]
-checkpoint = "illustriousXL_v01.safetensors"
+checkpoint = "Illustrious-XL-v2.0.safetensors"
 workflow = "workflows/sdxl_basico.json"
 pasos = 28
 cfg = 5.5
@@ -49,7 +58,7 @@ ancho = 832
 alto = 1216
 
 [imagen.illustrious_fondos]
-checkpoint = "illustriousXL_v01.safetensors"
+checkpoint = "Illustrious-XL-v2.0.safetensors"
 workflow = "workflows/sdxl_basico.json"
 pasos = 30
 cfg = 5.0
@@ -62,7 +71,7 @@ alto = 768
 scout = "gemma"
 director_general = "gemma"
 director_historia = "gemma"
-director_imagen = "gptoss"
+director_imagen = "gemma"     # con gemma Ollama fuerza el formato (gpt-oss copiaba el esquema)
 coder = "gptoss"
 tester = "gptoss"
 cronista = "gemma"
