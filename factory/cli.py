@@ -1,4 +1,4 @@
-"""Línea de comandos: factory check|compile|test|catalog <carpeta de la novela>."""
+"""Línea de comandos: factory nueva|correr|estado|aprobar|cambios|check|compile|test|... <carpeta de la novela>."""
 from __future__ import annotations
 
 import argparse
@@ -34,10 +34,83 @@ def main(argv: list[str] | None = None) -> int:
     pd.add_argument("project", nargs="?", help="carpeta de la novela (opcional)")
     pt = sub.add_parser("telegram", help="arranca el bot de Telegram para esta novela")
     pt.add_argument("project", help="carpeta de la novela")
+    pn = sub.add_parser("nueva", help="crea una novela nueva lista para `correr`")
+    pn.add_argument("project", help="carpeta de la novela, p. ej. projects/beta")
+    pn.add_argument("--idea", default="", help="tu idea en una frase (si no, el Scout propone libre)")
+    pn.add_argument("--capitulos", type=int, default=2)
+    pn.add_argument("--sin-showcase", action="store_true", help="no orientarla a lucir la fábrica")
+    pn.add_argument("--forzar", action="store_true", help="borra lo generado y empieza de cero")
+    pc = sub.add_parser("correr", help="corre la fábrica de punta a punta (retoma si se paró)")
+    pc.add_argument("project", help="carpeta de la novela")
+    modo = pc.add_mutually_exclusive_group()
+    modo.add_argument("--esperar", action="store_true",
+                      help="no preguntar en la terminal: esperar las aprobaciones de Telegram o de `factory aprobar`")
+    modo.add_argument("--auto", action="store_true", help="aprobar todo solo (prueba sin supervisión)")
+    modo.add_argument("--semi", action="store_true",
+                      help="semiautónomo: tú eliges la idea del Scout y el resto se aprueba solo")
+    pe = sub.add_parser("estado", help="cómo va la fábrica y qué espera de ti")
+    pe.add_argument("project", help="carpeta de la novela")
+    for name, help_ in [("aprobar", "aprueba un punto de aprobación (o responde a una pregunta)"),
+                        ("cambios", "pide cambios en un punto de aprobación")]:
+        pa = sub.add_parser(name, help=help_)
+        pa.add_argument("project", help="carpeta de la novela")
+        pa.add_argument("paso", help="id del paso, p. ej. gate_idea")
+        pa.add_argument("texto", nargs="*", help="nota (en gate_idea: número de propuesta)")
+    pr = sub.add_parser("resumen", help="escribe reports/resumen_beta.md con tiempos y fallos")
+    pr.add_argument("project", help="carpeta de la novela")
     args = ap.parse_args(argv)
+
+    if args.cmd == "nueva":
+        from .orquestador import nueva
+        try:
+            avisos = nueva(Path(args.project), args.idea, args.capitulos, not args.sin_showcase, args.forzar)
+        except FileExistsError as e:
+            print(e)
+            return 1
+        for a in avisos:
+            print(f"[aviso] {a}")
+        print(f"Novela creada en {args.project}. Arranca con:  pynvl -m factory correr {args.project}")
+        return 0
+    if args.cmd == "correr":
+        from .orquestador import main_correr
+        return main_correr(Path(args.project), "esperar" if args.esperar else "auto" if args.auto
+                           else "semi" if args.semi else "terminal")
+    if args.cmd == "estado":
+        from .pipeline import Pipeline
+        p = Pipeline.load(Path(args.project) / "state" / "pipeline.json")
+        r = p.report()
+        print(f"Progreso {r['progreso']} ({r['porcentaje']}%) · en curso: {', '.join(r['en_curso']) or '-'} · "
+              f"siguiente: {r['siguiente'] or '-'}")
+        for w in r["esperando_tu_respuesta"]:
+            print(f"Te espera: {w['paso']}" + (f" — {w['pregunta']}" if w["pregunta"] else ""))
+        for f in r["fallos"]:
+            print(f"Reintentos: {f['paso']} ({f['intentos']})")
+        return 0
+    if args.cmd in ("aprobar", "cambios"):
+        from .control import send_command
+        from .pipeline import Pipeline
+        p = Pipeline.load(Path(args.project) / "state" / "pipeline.json")
+        try:
+            step = p.get(args.paso)
+        except StopIteration:
+            print(f"No existe el paso '{args.paso}'.")
+            return 1
+        text = " ".join(args.texto)
+        if args.cmd == "cambios" and not text:
+            print("Di qué cambiar: factory cambios <novela> <paso> <nota>")
+            return 2
+        cmd = "cambios" if args.cmd == "cambios" else ("aprobar" if step.kind == "gate" else "responder")
+        send_command(Path(args.project), cmd, args.paso, text or "aprobado", source="terminal")
+        print("Hecho. La fábrica lo aplica en unos segundos.")
+        return 0
+    if args.cmd == "resumen":
+        from .orquestador import escribir_resumen
+        print(escribir_resumen(Path(args.project)))
+        return 0
 
     if args.cmd == "doctor":
         from .doctor import run_doctor
+        print("Comprobando... (si Ollama o ComfyUI no están abiertos los arranco un momento; puede tardar un minuto)")
         checks = run_doctor(Path(args.project) if args.project else None)
         for c in checks:
             print(f"[{ {True: 'OK ', False: 'MAL', None: 'ojo'}[c.ok] }] {c.name}: {c.detail}")

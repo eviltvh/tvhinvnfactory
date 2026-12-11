@@ -2,10 +2,12 @@
   "characters": [
     {"id": "lia", "name": "Lía", "color": "#9ec5ff",
      "base_tags": "1girl, long black hair, brown eyes, yellow raincoat",
-     "outfits": ["impermeable"], "expressions": ["neutral", "feliz", "sorprendida"]},
+     "outfits": ["impermeable"], "expressions": ["neutral", "feliz", "sorprendida"],
+     "pies": "animal", "especie": "cat"},
     {"id": "mira", "name": "Mira", "color": "#ff9e9e",
      "base_tags": "1girl, short silver hair, green eyes, red scarf",
-     "outfits": ["casual"], "expressions": ["neutral", "feliz", "triste", "enfadada"]}
+     "outfits": ["casual"], "expressions": ["neutral", "feliz", "triste", "enfadada"],
+     "pies": "humanoide"}
   ],
   "locations": [
     {"id": "muelle_niebla", "prompt": "small fishing pier, heavy fog, morning, no people"},

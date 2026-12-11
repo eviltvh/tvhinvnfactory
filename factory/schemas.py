@@ -80,6 +80,10 @@ class CharacterSpec(Strict):
     base_tags: str = ""
     outfits: list[str] = Field(default_factory=lambda: ["default"])
     expressions: list[str] = Field(default_factory=lambda: ["neutral"])
+    # Estilo de pies: decide qué variante de pies se ve en el juego (ver gen_pies en compiler.py)
+    # y qué tags sugiere el contexto del Director de Imagen.
+    pies: Literal["humanoide", "animal"] = "humanoide"
+    especie: str = ""      # opcional, solo para pies "animal": cat, wolf, fox...
 
     @field_validator("id")
     @classmethod

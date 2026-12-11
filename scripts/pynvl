@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# pynvl: Python del entorno de la fábrica sin activar el venv.
+#
+#   pynvl archivo.py              == .venv/bin/python archivo.py
+#   pynvl -m pip install paquete  == .venv/bin/python -m pip install paquete
+#   pynvl -m factory doctor       == la fábrica
+#   pynvl                         == consola de Python del entorno
+#
+# Qué venv usa (el primero que encuentre):
+#   1. $PYNVL_VENV si lo defines.
+#   2. Un .venv en la carpeta actual o en alguna carpeta de arriba.
+#   3. El .venv del repo donde vive este script (aunque lo llames desde un enlace en ~/.local/bin).
+set -euo pipefail
+
+find_up() {
+  local d="$PWD"
+  while [[ "$d" != "/" ]]; do
+    [[ -x "$d/.venv/bin/python" ]] && { echo "$d/.venv"; return 0; }
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+
+if [[ -n "${PYNVL_VENV:-}" ]]; then
+  VENV="$PYNVL_VENV"
+elif ! VENV="$(find_up)"; then
+  SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+  VENV="$(cd "$(dirname "$SELF")/.." && pwd)/.venv"
+fi
+
+PY="$VENV/bin/python"
+if [[ ! -x "$PY" ]]; then
+  echo "pynvl: no hay entorno en $VENV. Créalo con: uv venv --python 3.12 \"$VENV\"" >&2
+  exit 127
+fi
+
+# Lo mismo que hace `source .venv/bin/activate`, solo para este comando.
+export VIRTUAL_ENV="$VENV"
+export PATH="$VENV/bin:$PATH"
+unset PYTHONHOME
+
+# Los venv creados con uv no traen pip: si pides pip y falta, lo instala una vez.
+if [[ "${1:-}" == "-m" && "${2:-}" == "pip" ]] && ! "$PY" -m pip --version >/dev/null 2>&1; then
+  "$PY" -m ensurepip --upgrade >/dev/null 2>&1 || {
+    command -v uv >/dev/null && uv pip install --python "$PY" pip >/dev/null
+  }
+fi
+
+exec "$PY" "$@"

@@ -69,8 +69,19 @@ class Project:
         return Path(sdk).expanduser() if sdk else None
 
     def renpy_template(self) -> Optional[Path]:
-        tpl = os.environ.get("RENPY_TEMPLATE") or self.config.get("renpy", {}).get("template")
-        return Path(tpl).expanduser() if tpl else None
+        tpl = os.environ.get("RENPY_TEMPLATE") or self.config.get("renpy", {}).get("template") \
+            or repo_env().get("RENPY_TEMPLATE")
+        default = Path("~/ai/renpy-projects/plantilla").expanduser()
+        if not tpl and (default / "game" / "screens.rpy").exists():
+            tpl = str(default)
+        if tpl:
+            return Path(tpl).expanduser()
+        # Sin plantilla configurada: la del propio SDK (la misma que usa el launcher para proyectos nuevos).
+        sdk = self.renpy_sdk()
+        # Solo si trae sus imágenes de interfaz (el launcher las genera al crear un proyecto).
+        if sdk and (sdk / "gui" / "game" / "screens.rpy").exists() and (sdk / "gui" / "game" / "gui" / "textbox.png").exists():
+            return sdk / "gui"
+        return None
 
 
 def _json(path: Path):

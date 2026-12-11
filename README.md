@@ -4,27 +4,56 @@ Tubería 100% local que produce novelas visuales completas en Ren'Py, pensada pa
 Roles: Scout → Director General → Director de Historia + Director de Imagen → Artistas + Coders → Tester por capítulo.
 Diseño completo: documento "Fábrica local de novelas visuales: diseño v1".
 
-## Estado: Fase 1 (esqueleto sin IA)
+## Estado: Fases 1-3 (la fábrica corre de punta a punta)
 
-Ya está:
+- **Agentes de texto** (`factory/agentes.py`): Scout, Director General, Director de Historia, Director de Imagen, Coder (una escena por llamada) y Cronista, con Ollama. Cada respuesta se valida (esquema + ids que existen) y si falla se reintenta con los errores exactos.
+- **Artistas** (`factory/artistas.py`): ComfyUI con Illustrious XL sin workflow guardado. Hoja de referencia por personaje, el resto de expresiones por imagen a imagen desde esa referencia, fondos y CGs. Sprites recortados a PNG transparente y todo ajustado al tamaño del juego.
+- **Orquestador** (`factory/orquestador.py`): `nueva` + `correr`, con puntos de aprobación en la terminal o en Telegram, y retoma si se para.
+- Compilador, Tester, pipeline con estado, gestión de contexto y bot de Telegram como antes.
 
-- **Esquemas** (`factory/schemas.py`) de todos los archivos que se pasan los roles: tema, biblia, estructura, especificación de arte, manifest de imágenes y capítulos.
-- **Compilador** (`factory/compiler.py`) de capítulos JSON a `.rpy`. Las imágenes que aún no existen se dibujan como relleno, así el juego siempre se puede jugar.
-- **Código propio sin límites**: `custom/rpy/` (tu Ren'Py a mano), `custom/catalog.yaml` (funciones que el Coder puede usar), beats `{"rpy": ...}` y bloques `# factory: keep`.
-- **Tester** (`factory/tester.py`): chequeo de referencias, simulación de todas las rutas, `lint` de Ren'Py y testcases generados por cada rama.
-- **Novela de prueba** en `examples/demo` (2 capítulos, 2 personajes, menús, afinidad, un minijuego propio).
+## Tu primera novela (beta de muestra)
 
-Todavía no hay IA: eso es la Fase 2 (texto) y la Fase 3 (imágenes).
+```bash
+pynvl -m factory nueva  projects/beta --idea "tu idea en una frase" --capitulos 2
+pynvl -m factory correr projects/beta            # te pregunta en la terminal en cada aprobación
+pynvl -m factory correr projects/beta --esperar  # o: espera tus aprobaciones de Telegram
+pynvl -m factory correr projects/beta --semi     # o: tú eliges la idea y el resto se aprueba solo
+pynvl -m factory correr projects/beta --auto     # o: aprueba todo solo
+pynvl -m factory estado projects/beta
+~/ai/renpy-8.5.3-sdk/renpy.sh projects/beta      # jugarla
+```
+
+Aprobaciones: idea (número de propuesta + nota), biblia y estructura, aspecto de los personajes y cada capítulo. `c <nota>` pide cambios. Si un paso falla 3 veces la fábrica te pregunta: tu respuesta va al siguiente intento, o `saltar`.
+
+Qué mirar para encontrar puntos débiles: `state/fabrica.log` (todo lo que pasó), `reports/resumen_beta.md` (tiempos, reintentos y errores por rol), `state/metricas.jsonl` y `state/metricas_arte.jsonl` (una línea por llamada/imagen), `state/llm/<paso>__<n>.txt` (prompt y respuesta exactos) y `reports/test_report_*.json`.
 
 ## Instalación en Arch Linux (Fase 0)
 
 ```bash
 git clone https://github.com/eviltvh/tvhinvnfactory && cd tvhinvnfactory
 bash scripts/instalar_arch.sh        # pregunta antes de cada paso; --si para aceptar todo
-.venv/bin/python -m factory doctor examples/demo
+pynvl -m factory doctor examples/demo
 ```
 
-El script necesita el driver de NVIDIA ya funcionando (`nvidia-smi`). Instala `ollama-cuda` como servicio, ComfyUI en `~/ai/ComfyUI` (Python 3.12 con `uv` y PyTorch CUDA 12.8), el SDK de Ren'Py 8.5.3 en `~/ai/` (su ruta queda en `.env`), el entorno de la fábrica y los modelos de texto de `modelos.toml`. El checkpoint de imagen (Illustrious XL) se descarga a mano en `~/ai/ComfyUI/models/checkpoints`. `factory doctor` comprueba GPU y VRAM, Ren'Py, Ollama con sus modelos y ComfyUI con sus checkpoints.
+El script necesita el driver de NVIDIA ya funcionando (`nvidia-smi`). Instala `ollama-cuda` (sin servicio: la fábrica lo arranca cuando lo necesita), ComfyUI en `~/ai/ComfyUI` (Python 3.12 con `uv` y PyTorch CUDA 12.8), el SDK de Ren'Py 8.5.3 en `~/ai/` (su ruta queda en `.env`), el entorno de la fábrica y los modelos de texto de `modelos.toml`. El checkpoint de imagen (Illustrious XL) se descarga a mano en `~/ai/ComfyUI/models/checkpoints`. `factory doctor` comprueba GPU y VRAM, Ren'Py, Ollama con sus modelos y ComfyUI con sus checkpoints.
+
+## pynvl
+
+`pynvl` es el Python del entorno de la fábrica sin activar el venv (el script de Arch lo enlaza en `~/.local/bin`):
+
+```bash
+pynvl archivo.py
+pynvl -m pip install paquete
+pynvl -m factory doctor examples/demo
+```
+
+Usa `$PYNVL_VENV` si lo defines; si no, el primer `.venv` desde la carpeta actual hacia arriba; si no, el `.venv` del repo.
+
+## Ollama y ComfyUI bajo demanda
+
+No hace falta `ollama serve` ni el servicio de systemd. Cuando la fábrica necesita un modelo de texto (`factory/llm.py`, `factory modelos ... verificar`, `factory doctor`), comprueba si Ollama responde y, si no, lo arranca en segundo plano (`factory/ollama_runtime.py`, log en `~/.cache/tvhinvnfactory/ollama.log`). Si lo arrancó ella, lo apaga al terminar; si ya estaba corriendo, no lo toca. Se controla con `ollama_auto` y `ollama_parar_al_salir` en `modelos.toml`.
+
+ComfyUI funciona igual (`factory/comfyui_runtime.py`): se arranca desde `comfyui_dir` (o con `comfyui_comando` si defines uno), espera hasta 3 minutos a que cargue y se apaga al terminar si lo arrancó la fábrica. `free_vram()` le pide que suelte los modelos de la VRAM sin apagarlo. Opciones: `comfyui_dir`, `comfyui_comando`, `comfyui_auto`, `comfyui_parar_al_salir`. Los dos usan `factory/servicio.py`; los logs van a `~/.cache/tvhinvnfactory/`.
 
 ## Uso
 
@@ -90,6 +119,12 @@ Si una escena no termina en `jump`/`end`, sigue a la siguiente escena (o al sigu
 2. Descríbelo en `custom/catalog.yaml` para que el Coder lo pueda usar con `call`. El chequeo valida nombre y parámetros.
 3. Durante los testcases `factory_testing` vale `True`: haz que tus minijuegos devuelvan `True` al instante en ese caso (mira `examples/demo/custom/rpy/minijuego_cerradura.rpy`).
 4. Si editas un `.rpy` generado, rodea tu cambio con `# factory: keep <nombre>` y `# factory: end <nombre>` dentro del label; se conserva al regenerar. Si la primera línea del archivo es `# factory: keep-file`, la fábrica no vuelve a tocar ese archivo.
+
+## Estilo de pies por personaje
+
+Cada personaje de `plan/art_spec.json` tiene `"pies": "humanoide"` o `"animal"` (y opcional `"especie"`, p. ej. `"cat"`). El Director de Imagen recibe la ayuda de tags correspondiente (`anthro feet, five toes, human-like feet` / `paw pads, animal paws, <especie> paws`).
+
+En el juego hay una sola preferencia global (`persistent.factory_pies`) en Opciones → Pies: *Según personaje* (usa art_spec.json), *Humanoides* o *Animales*. Cada sprite lleva encima `image pies_<id>`, que elige entre `pies_<id> animal` y `pies_<id> humanoide`. Mientras no haya arte, son dibujos de relleno (pata con almohadillas / pie de cinco dedos). El selector se añade solo a `screen preferences` de `game/screens.rpy` (hace falta la plantilla de Ren'Py: un proyecto vacío creado con el launcher en `~/ai/renpy-projects/plantilla`, o `[renpy] template` en proyecto.toml).
 
 ## Gestión automática de contexto (`factory/context.py`)
 
