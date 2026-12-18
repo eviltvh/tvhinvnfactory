@@ -175,7 +175,7 @@ class Fabrica:
             p.save(self.pp)
             self.log(f"↷ {step.id} saltado por ti")
             return
-        self._cambiar_gpu(step.gpu)
+        self._cambiar_gpu("none" if self._por_api(step) else step.gpu)
         t0 = time.time()
         self.log(f"→ {step.id} ({step.role}){' intento ' + str(step.attempts + 1) if step.attempts else ''}")
         errs = [e for e in step.errors][-6:]
@@ -199,6 +199,15 @@ class Fabrica:
                 d = p._escalate(step, f"{step.id} sigue fallando: " + "; ".join(errors[:3]))
             self.log(f"✗ {step.id} falló ({time.time() - t0:.0f}s): {'; '.join(errors[:3])[:400]} -> {d.action}")
         p.save(self.pp)
+
+    def _por_api(self, step: Step) -> bool:
+        """Un paso de texto cuyo modelo va por API no usa la GPU: ComfyUI puede seguir cargado."""
+        if step.gpu != "llm" or not step.role:
+            return False
+        try:
+            return bool(self.models.llm_for(step.role)[1].api)
+        except KeyError:
+            return False
 
     def _cambiar_gpu(self, gpu: str) -> None:
         """Texto e imagen no caben juntos en 16 GB: se descarga uno antes de usar el otro."""

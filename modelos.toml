@@ -46,6 +46,98 @@ reserva_salida = 2048
 temperatura = 0.6
 nota = "Para pruebas rápidas o poca VRAM."
 
+# ---------------------------------------------------------------- texto por API (compatible con OpenAI)
+# Cualquier servidor que hable la API de OpenAI (/v1/chat/completions): un proveedor en la nube
+# para probar modelos grandes ANTES de comprar equipo, o un servidor local en el equipo nuevo
+# (LM Studio, llama.cpp `llama-server`, `mlx_lm.server` en Mac, vLLM...). El código es el mismo:
+# solo cambia la url. Un modelo de [llm.*] va por API si tiene  api = "<nombre de abajo>".
+#
+# La clave NO va aquí: ponla en secretos.toml (no se sube a ningún sitio):
+#   [api.nube]
+#   clave = "sk-..."
+# o en la variable de entorno que diga clave_env.
+#
+# formato: json_schema (el servidor fuerza el esquema), json_object o ninguno. Si el servidor
+# no acepta el que pongas, la fábrica baja sola al siguiente; no hace falta acertar.
+
+[api.nube]
+url = "https://CAMBIA-ESTO/v1"     # la url base de tu proveedor, terminada en /v1
+clave_env = "FACTORY_API_KEY"
+formato = "json_schema"
+nota = "El proveedor donde están los modelos de tu lista."
+
+[api.openrouter]
+url = "https://openrouter.ai/api/v1"
+clave_env = "OPENROUTER_API_KEY"
+formato = "json_schema"
+nota = "Por si lo usas. Ahí los nombres van en minúsculas, p. ej. sao10k/l3.3-euryale-70b."
+
+[api.local]
+url = "http://localhost:1234/v1"   # LM Studio. llama-server: 8080. mlx_lm.server: 8080
+formato = "json_schema"
+timeout = 1800
+nota = "Para el equipo nuevo: el mismo modelo, servido en tu propia máquina."
+
+# --- Modelos de la clase ~50 GB (lo que cabría en 40 GB de VRAM o en una Mac de 64 GB).
+# El nombre es el id exacto del proveedor: compruébalo con  pynvl -m factory api listar nube
+# num_ctx aquí es el presupuesto de prompt que usa la fábrica (estos modelos aguantan más).
+
+[llm.magnum24]
+nombre = "Doctor-Shotgun/MS3.2-24B-Magnum-Diamond"
+api = "nube"
+num_ctx = 32768
+reserva_salida = 8192
+temperatura = 0.8
+nota = "24B de escritura/roleplay (~15 GB en Q4). Historia, diálogos, Cronista."
+
+[llm.qwen4moe]
+nombre = "qwen/qwen4-35b-a3b-uncensored"
+api = "nube"
+num_ctx = 32768
+reserva_salida = 8192
+temperatura = 0.4
+nota = "MoE 35B con 3B activos (~21 GB en Q4): rápido y bueno con JSON. Directores y Coder."
+
+[llm.gemma26moe]
+nombre = "TEE/gemma-4-26b-a4b-uncensored"
+api = "nube"
+num_ctx = 32768
+reserva_salida = 8192
+temperatura = 0.7
+nota = "MoE 26B, 4B activos (~16 GB en Q4). Alternativa a qwen4moe."
+
+[llm.qwen38]
+nombre = "qwen/qwen3.8-27b-uncensored"
+api = "nube"
+num_ctx = 32768
+reserva_salida = 8192
+temperatura = 0.5
+nota = "27B denso (~17 GB en Q4). Más lento que los MoE, más fino."
+
+[llm.euryale70]
+nombre = "Sao10K/L3.3-70B-Euryale-v2.3"
+api = "nube"
+num_ctx = 32768
+reserva_salida = 8192
+temperatura = 0.8
+nota = "70B de roleplay (~42 GB en Q4): el techo de una Mac de 64 GB, lento allí."
+
+[llm.llama70]
+nombre = "huihui-ai/Llama-3.3-70B-Instruct-abliterated"
+api = "nube"
+num_ctx = 32768
+reserva_salida = 8192
+temperatura = 0.4
+nota = "70B general (~42 GB en Q4). Techo de la clase 50 GB."
+
+[llm.glm53flash]
+nombre = "z-ai/glm-5.3-flash-uncensored"
+api = "nube"
+num_ctx = 32768
+reserva_salida = 8192
+temperatura = 0.6
+nota = "Referencia grande, solo por API: para ver cuánto se pierde con los de 50 GB."
+
 # ---------------------------------------------------------------- imagen (ComfyUI)
 # checkpoint = nombre del archivo en ComfyUI/models/checkpoints (si no coincide exacto, la
 #   fábrica busca uno parecido, p. ej. cualquier archivo con "noobai" en el nombre).
@@ -127,3 +219,37 @@ todos = "qwen3"
 
 [perfiles.prueba]
 todos = "ligero"
+
+# --- Perfiles por API. Ninguno se usa hasta que lo apliques:
+#   pynvl -m factory modelos projects/<novela> perfil api_50gb
+# y para volver a lo local:  pynvl -m factory modelos projects/<novela> reset
+
+[perfiles.api_50gb]
+scout = "magnum24"
+director_general = "qwen4moe"
+director_historia = "magnum24"
+director_imagen = "qwen4moe"
+coder = "qwen4moe"
+tester = "qwen4moe"
+cronista = "magnum24"
+
+[perfiles.api_gemma]
+scout = "gemma26moe"
+director_general = "gemma26moe"
+director_historia = "magnum24"
+director_imagen = "gemma26moe"
+coder = "gemma26moe"
+tester = "gemma26moe"
+cronista = "magnum24"
+
+[perfiles.api_70b]
+scout = "euryale70"
+director_general = "llama70"
+director_historia = "euryale70"
+director_imagen = "llama70"
+coder = "llama70"
+tester = "llama70"
+cronista = "euryale70"
+
+[perfiles.api_grande]
+todos = "glm53flash"

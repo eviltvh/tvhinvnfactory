@@ -58,7 +58,15 @@ def run_doctor(project_root: Optional[Path] = None) -> list[Check]:
     problems = models.verify()
     ollama = [p for p in problems if "Ollama" in p]
     comfy = [p for p in problems if "ComfyUI" in p]
-    checks.append(Check("Ollama y modelos de texto", not ollama, "; ".join(ollama) or "todos instalados"))
+    api = [p for p in problems if p.startswith("API ")]
+    from .models import LLM_ROLES
+    usados = [models.llm_for(r)[1] for r in LLM_ROLES.values() if models._safe(models.llm_for, r)]
+    if any(not m.api for m in usados) or not usados:
+        checks.append(Check("Ollama y modelos de texto", not ollama, "; ".join(ollama) or "todos instalados"))
+    provs = sorted({m.api for m in usados if m.api})
+    if provs:
+        checks.append(Check(f"API de texto ({', '.join(provs)})", not api,
+                            "; ".join(api) or "responde y tiene los modelos"))
     checks.append(Check("ComfyUI y checkpoints", None if comfy else True,
                         "; ".join(comfy) or "todos instalados"))
     return checks

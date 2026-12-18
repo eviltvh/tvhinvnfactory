@@ -181,6 +181,32 @@ python -m factory modelos examples/demo verificar          # ¿están instalados
 
 Los cambios rápidos se guardan en `state/modelos_activos.json` y se aplican desde el siguiente paso. La ventana de contexto de cada modelo (`num_ctx`, `reserva_salida`) alimenta el gestor de contexto, así que cambiar a un modelo con menos contexto ajusta solo el tamaño de los prompts.
 
+## Modelos por API compatible con OpenAI
+
+Cualquier modelo de texto puede ir por una API compatible con OpenAI (`/v1/chat/completions`) en vez de Ollama:
+un proveedor en la nube para probar modelos grandes, o un servidor local (LM Studio, `llama-server`,
+`mlx_lm.server`, vLLM). En `modelos.toml`:
+
+```toml
+[api.nube]
+url = "https://tu-proveedor/v1"
+clave_env = "FACTORY_API_KEY"      # o en secretos.toml: [api.nube] clave = "..."
+
+[llm.qwen4moe]
+nombre = "qwen/qwen4-35b-a3b-uncensored"
+api = "nube"
+```
+
+```bash
+pynvl -m factory api listar nube --buscar magnum     # qué modelos tiene el proveedor
+pynvl -m factory api probar magnum24 qwen4moe        # prueba corta: JSON válido, segundos, tok/s
+pynvl -m factory modelos projects/beta perfil api_50gb
+pynvl -m factory modelos projects/beta reset         # vuelve a Ollama
+```
+
+Si el servidor no acepta `response_format` con esquema, la fábrica pasa sola a `json_object` y luego a
+validar el JSON del texto. Los pasos de texto que van por API no descargan ComfyUI de la GPU.
+
 ## Bot de Telegram (`factory/telegram_bot.py`)
 
 1. Crea un bot con @BotFather y copia el token.

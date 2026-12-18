@@ -64,6 +64,11 @@ def main(argv: list[str] | None = None) -> int:
     pa2 = sub.add_parser("rehacer-arte", help="vuelve a dibujar todas las imágenes (las viejas se guardan aparte)")
     pa2.add_argument("project", help="carpeta de la novela")
     pa2.add_argument("--diseno", action="store_true", help="también rehace el diseño del Director de Imagen")
+    pi = sub.add_parser("api", help="modelos por API compatible con OpenAI: listar los que hay y probarlos")
+    pi.add_argument("accion", choices=["listar", "probar"])
+    pi.add_argument("valores", nargs="*", help="listar [proveedor] | probar <modelo o rol> [más...]")
+    pi.add_argument("--novela", default="", help="usar el modelos.toml de esta novela (si no, el del repo)")
+    pi.add_argument("--buscar", default="", help="listar: solo los que contengan este texto")
     pr = sub.add_parser("resumen", help="escribe reports/resumen_beta.md con tiempos y fallos")
     pr.add_argument("project", help="carpeta de la novela")
     args = ap.parse_args(argv)
@@ -142,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if bad else 0
     if args.cmd == "modelos":
         return _models_cmd(args)
+    if args.cmd == "api":
+        return _api_cmd(args)
     if args.cmd == "telegram":
         from .telegram_bot import run_bot
         return run_bot(Path(args.project))
@@ -224,6 +231,91 @@ def _models_cmd(args) -> int:
     except (ValueError, KeyError) as e:
         print(f"Error: {e}")
         return 1
+
+
+PRUEBA_ESQUEMA = {
+    "type": "object",
+    "properties": {"lineas": {"type": "array", "items": {
+        "type": "object", "properties": {"quien": {"type": "string"}, "texto": {"type": "string"}},
+        "required": ["quien", "texto"]}}},
+    "required": ["lineas"],
+}
+PRUEBA_PROMPT = ("Eres guionista de una novela visual. Escribe 4 líneas de diálogo en español entre Mara (zorra "
+                 "kemono, sarcástica) y Teo (perro kemono, tímido) que se reencuentran en una cafetería tras años "
+                 "sin verse. Responde SOLO con JSON con esta forma: "
+                 '{"lineas": [{"quien": "Mara", "texto": "..."}]}')
+
+
+def _api_cmd(args) -> int:
+    import json
+    from .agentes import extract_json
+    from .llm import ApiError, api_chat, api_list_models
+    from .models import LLM_ROLES, load_models
+    try:
+        m = load_models(Path(args.novela) if args.novela else None)
+    except (ValueError, ValidationError) as e:
+        print(f"modelos.toml no es válido:\n{e}")
+        return 2
+    if not m.cfg.api:
+        print("No hay ninguna sección [api.<nombre>] en modelos.toml.")
+        return 2
+    if args.accion == "listar":
+        provs = args.valores or list(m.cfg.api)
+        rc = 0
+        for prov in provs:
+            if prov not in m.cfg.api:
+                print(f"No hay [api.{prov}]. Hay: {', '.join(m.cfg.api)}")
+                rc = 1
+                continue
+            try:
+                ids = api_list_models(m, prov)
+            except ApiError as e:
+                print(f"== {prov}: error: {e}")
+                rc = 1
+                continue
+            ids = [i for i in ids if args.buscar.lower() in i.lower()]
+            print(f"== {prov} ({m.cfg.api[prov].url}): {len(ids)} modelos")
+            for i in ids:
+                print(f"  {i}")
+        return rc
+    # probar
+    if not args.valores:
+        print("uso: factory api probar <alias de modelos.toml o rol> [más...]")
+        return 2
+    rc = 0
+    for v in args.valores:
+        try:
+            alias, llm = (v, m.cfg.llm[v]) if v in m.cfg.llm else m.llm_for(LLM_ROLES.get(v, v))
+        except KeyError:
+            print(f"'{v}' no es un modelo de [llm.*] ni un rol. Modelos: {', '.join(m.cfg.llm)}")
+            rc = 1
+            continue
+        if not llm.api:
+            print(f"{alias}: es de Ollama, este comando solo prueba modelos por API.")
+            continue
+        meta: dict = {}
+        print(f"-- {alias} ({llm.nombre} en {llm.api})... ", end="", flush=True)
+        try:
+            text = api_chat(m, llm, PRUEBA_PROMPT, schema=PRUEBA_ESQUEMA, meta=meta)
+        except ApiError as e:
+            print(f"ERROR: {e}")
+            rc = 1
+            continue
+        try:
+            data = extract_json(text)
+            lineas = data.get("lineas", []) if isinstance(data, dict) else []
+            ok = bool(lineas) and all(isinstance(x, dict) and x.get("texto") for x in lineas)
+        except Exception:
+            ok, lineas = False, []
+        tps = meta.get("tokens_por_s")
+        print(f"{'JSON OK' if ok else 'JSON MAL'} · {meta.get('segundos')} s · "
+              f"{meta.get('tokens_salida') or '?'} tokens" + (f" · {tps} tok/s" if tps else ""))
+        for x in lineas[:4]:
+            print(f"     {x.get('quien', '?')}: {x.get('texto', '')}")
+        if not ok:
+            print("     respuesta: " + json.dumps(text[:300], ensure_ascii=False))
+            rc = 1
+    return rc
 
 
 if __name__ == "__main__":
